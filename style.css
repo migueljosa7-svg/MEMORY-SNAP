@@ -1,0 +1,190 @@
+/*
+ * style.css - MEMORY SNAP
+ * Temas: calm (clásico y amable) / hardcore (oscuro/rojo/neón)
+ * Sin build steps, HTML5 Canvas + CSS + JS puro
+*/
+
+/* --- Variables y Tema Base --- */
+:root {
+  --bg: #f5f0e8;
+  --fg: #2c3e50;
+  --accent: #e74c3c;
+  --card: #ecf0f1;
+  --card-back: #3498db;
+  --hand: #2c3e50;
+  --particle: #f1c40f;
+  --shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Tema Hardcore - cambio brutal */
+[data-theme="hardcore"] {
+  --bg: #0a0a0f;
+  --fg: #ff0000;
+  --accent: #ff00ff;
+  --card: #1a1a24;
+  --card-back: #ff0000;
+  --hand: #ff0000;
+  --particle: #ff00ff;
+  --shadow: 0 4px 20px rgba(255, 0, 0, 0.4);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  overflow-x: hidden;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* --- HUD Superior --- */
+.hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 12px 20px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 100;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+[data-theme="hardcore"] .hud {
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(8px);
+}
+
+.hud>* {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.btn:hover {
+  opacity: 0.9;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: white;
+}
+
+.btn-secondary {
+  background: #95a5a6;
+  color: white;
+}
+
+.btn-success {
+  background: #27ae60;
+  color: white;
+}
+
+/* --- Estadísticas --- */
+.stats {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+
+.stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* --- Canvas Wrapper --- */
+.canvas-wrapper {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+canvas {
+  border: 4px solid var(--fg);
+  background: var(--bg);
+  display: block;
+  cursor: crosshair;
+}
+
+[data-theme="hardcore"] canvas {
+  box-shadow: 0 0 40px rgba(255, 0, 0, 0.6);
+}
+
+/* --- Indicador de Tema --- */
+.theme-indicator {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.2);
+  padding: 8px 16px;
+  border-radius: 20px;
+  z-index: 50;
+}
+
+[data-theme="hardcore"] .theme-indicator {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+/* --- Animaciones Auxiliares --- */
+@keyframes screen-shake {
+
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  20%,
+  60% {
+    transform: translate(-10px, -10px);
+  }
+
+  40%,
+  80% {
+    transform: translate(10px, 10px);
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.shake {
+  animation: screen-shake 1.4s ease-out;
+}
