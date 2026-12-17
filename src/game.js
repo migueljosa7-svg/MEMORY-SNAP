@@ -1,9 +1,8 @@
 /*
- * src/game.js - MEMORY SNAP (mínimo)
- * Bucle Canvas + punteras + hand cursor básico
-*/
+ * src/game.js - MEMORY SNAP
+ * Bucle Canvas + punteros + hand cursor + sistema de niveles/daño
+ */
 
-// Configuración del juego
 const GAME = {
   canvas: document.getElementById('game-canvas'),
   ctx: null,
@@ -14,250 +13,345 @@ const GAME = {
   handDamage: 0,
   levelIndex: 0,
   shaking: false,
-  particles: []
+  handShaking: false,
+  gamePaused: false,
+  levelStarted: false,
+  animRunning: false,
+  pos: null,
+  off: { x: 0, y: 0 },
+  particles: [],
+  exp: {
+    happy: { e: false, s: true },
+    shocked: { e: true, s: false }
+  },
+  colors: [
+    { bg: '#ffffff', accent: '#3498db' },
+    { bg: '#fef9e7', accent: '#e67e22' },
+    { bg: '#eafaf1', accent: '#27ae60' },
+    { bg: '#fdedec', accent: '#e74c3c' },
+    { bg: '#f4ecf7', accent: '#8e44ad' }
+  ]
 };
 
-// Inicializar contexto
 GAME.ctx = GAME.canvas.getContext('2d');
 GAME.levels = window.LEVELS || [
   { rows: 2, cols: 3, total: 6, pairs: 3, previewMs: 1200, maxHandDamage: 3 },
   { rows: 3, cols: 4, total: 12, pairs: 6, previewMs: 1500, maxHandDamage: 4 },
   { rows: 4, cols: 4, total: 16, pairs: 8, previewMs: 1800, maxHandDamage: 4 }
 ];
+GAME.levels.push({ rows: 4, cols: 5, total: 20, pairs: 10, previewMs: 2000, maxHandDamage: 5 });
 
-// Generar cartas
+function getPE(e) {
+  const src = e.touches && e.touches.length > 0
+    ? e.touches[0]
+    : (e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0] : e);
+  const rect = GAME.canvas.getBoundingClientRect();
+  const scaleX = GAME.canvas.width / (rect.width || 1);
+  const scaleY = GAME.canvas.height / (rect.height || 1);
+  return {
+    x: (src.clientX - rect.left) * scaleX,
+    y: (src.clientY - rect.top) * scaleY
+  };
+}
+
+function getGridMetrics() {
+  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  const aw = GAME.canvas.width - 40;
+  const ah = GAME.canvas.height - 120;
+  const cw = Math.floor(aw / l.cols) * 0.9;
+  const ch = Math.floor(ah / l.rows) * 0.9;
+  const g = Math.max(
+    2,
+    Math.min(
+      (aw - cw * l.cols) / (l.cols + 1),
+      (ah - ch * l.rows) / (l.rows + 1)
+    )
+  );
+  const ox = (GAME.canvas.width - cw * l.cols - g * (l.cols + 1)) / 2;
+  const oy = (GAME.canvas.height - ch * l.rows - g * (l.rows + 1)) / 2;
+  return { l, cw, ch, g, ox, oy };
+}
+
+function getCardRect(c) {
+  const idx = GAME.cards.indexOf(c);
+  const { l, cw, ch, g, ox, oy } = getGridMetrics();
+  const col = idx % l.cols;
+  const row = Math.floor(idx / l.cols);
+  return {
+    x: ox + col * (cw + g),
+    y: oy + row * (ch + g),
+    w: cw,
+    h: ch
+  };
+}
+
 function genCards() {
-  const p = GAME.levels[GAME.levelIndex].pairs;
+  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  const pairs = l.pairs;
   GAME.cards = [];
-  const syms = [];
-  for (let i = 0; i < p; i++) {
-    syms.push({ type: i % 6, matched: false, faceUp: false });
+  GAME.flipped = [];
+  GAME.matched = 0;
+
+  for (let i = 0; i < pairs; i++) {
+    const base = {
+      type: i % 5,
+      colorIdx: i % GAME.colors.length,
+      expr: 'happy',
+      matched: false,
+      faceUp: false
+    };
+    GAME.cards.push({ ...base });
+    GAME.cards.push({ ...base });
   }
-  for (const s of syms) {
-    GAME.cards.push({ ...s, faceUp: false });
-    GAME.cards.push({ ...s, faceUp: false });
-  }
-  // Barajar
+
   for (let i = GAME.cards.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [GAME.cards[i], GAME.cards[j]] = [GAME.cards[j], GAME.cards[i]];
   }
 }
 
-// Preview
 function showPreview() {
-  GAME.cards.forEach(c => c.faceUp = true);
-  setTimeout(() => GAME.cards.forEach(c => c.faceUp = false), 1200);
-}
-
-// Click en carta
-function handleClick(px, py) {
-  if (GAME.cards.length === 0) return;
-  for (const c of GAME.cards) {
-    if (c.matched || c.faceUp) continue;
-    const r = getCardRect(c);
-    if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
-      flipCard(c);
-      return true;
-    }
-  }
-  return false;
-}
-
-function getCardRect(c) {
-  const idx = GAME.cards.indexOf(c);
-  const col = idx % GAME.levels[GAME.levelIndex].cols;
-  const row = Math.floor(idx / GAME.levels[GAME.levelIndex].cols);
-  const gw = GAME.canvas.width / GAME.levels[GAME.levelIndex].cols;
-  const gh = GAME.canvas.height / GAME.levels[GAME.levelIndex].rows;
-  const x = col * gw; const y = row * gh;
-  return { x, y, w: gw, h: gh };
+  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  GAME.levelStarted = false;
+  GAME.cards.forEach(c => {
+    if (!c.matched) c.faceUp = true;
+  });
+  setTimeout(() => {
+    GAME.cards.forEach(c => {
+      if (!c.matched) c.faceUp = false;
+    });
+    GAME.levelStarted = true;
+  }, l.previewMs || 1200);
 }
 
 function flipCard(c) {
-  if (c.matched) return;
-  if (GAME.flipped.length >= 2) return;
-  if (c.faceUp) return;
+  if (!c || c.matched || c.faceUp || GAME.flipped.length >= 2 || GAME.gamePaused) return;
   c.faceUp = true;
   GAME.flipped.push(c);
-}
+  playSound('fl');
+  updateHUD();
 
-// Damage
-function takedamage() {
-  GAME.handDamage++;
-  document.getElementById('hand-phase').textContent = GAME.handDamage;
-  if (GAME.handDamage >= GAME.levels[GAME.levelIndex].maxHandDamage) {
-    gameOver(false);
+  if (GAME.flipped.length === 2) {
+    checkMatch();
   }
-}
-
-// CUT button
-document.getElementById('cut-btn').onclick = () => {
-  if (window.soundEngine) window.soundEngine.snapCut();
-  document.body.setAttribute('data-theme', 'hardcore');
-  takedamage();
-  setTimeout(() => document.body.setAttribute('data-theme', 'calm'), 1400);
-};
-
-// Reiniciar
-function restartGame() {
-  GAME.handDamage = 0;
-  document.getElementById('hand-phase').textContent = 0;
-  genCards(); showPreview(); document.getElementById('moves').textContent = 0;
-}
-
-// Loop animación
-function animate() {
-  const ctx = GAME.ctx;
-  ctx.fillStyle = '#f5f0e8'; ctx.fillRect(0, 0, GAME.canvas.width, GAME.canvas.height);
-
-  GAME.cards.forEach(c => {
-    if (c.matched) return;
-    const r = getCardRect(c);
-    if (c.faceUp) {
-      ctx.fillStyle = '#e8f5e9'; ctx.fillRect(r.x, r.y, 70, 70);
-      ctx.fillStyle = '#2c3e50'; ctx.fillRect(r.x + 10, r.y + 10, 5, 5);
-      ctx.fillRect(r.x + 60, r.y + 10, 5, 5);
-      ctx.fillRect(r.x + 10, r.y + 60, 5, 5);
-      ctx.fillRect(r.x + 60, r.y + 60, 5, 5);
-    } else {
-      ctx.fillStyle = '#3498db'; ctx.fillRect(r.x, r.y, 70, 70);
-    }
-  });
-
-  // Mano simple
-  const mx = event.clientX - 50, my = event.clientY - 70;
-  ctx.fillStyle = '#2c3e50'; ctx.fillRect(mx, my, 50, 30);
-
-  requestAnimationFrame(animate);
-}
-
-requestAnimationFrame(animate);
-
-// Init
-/* Level 4 added */
-// Touch prevention
-function getPE(e) {
-  return e.touches && e.touches.length > 0
-    ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-    : { x: e.clientX, y: e.clientY };
 }
 
 function checkMatch() {
-  const [c1, c2] = G.flipped;
+  const [c1, c2] = GAME.flipped;
   if (!c1 || !c2) {
-    G.flipped = [];
+    GAME.flipped = [];
     return;
   }
 
-  if (c1.t === c2.t && c1.c === c2.c) {
-    c1.m = true;
-    c2.m = true;
-    G.matched.push({ c: c1, p: c2 });
-    G.moves++;
-    G.flipped = [];
+  GAME.moves++;
+  if (c1.type === c2.type && c1.colorIdx === c2.colorIdx) {
+    c1.matched = true;
+    c2.matched = true;
+    GAME.matched++;
+    GAME.flipped = [];
     updateHUD();
-    if (window.soundEngine) window.soundEngine.match();
+    playSound('mt');
     checkLC();
   } else {
-    G.moves++;
     updateHUD();
     takeDamage();
     setTimeout(() => {
-      c1.f = false;
-      c2.f = false;
-      G.flipped = [];
+      if (!c1.matched) c1.faceUp = false;
+      if (!c2.matched) c2.faceUp = false;
+      GAME.flipped = [];
       updateHUD();
     }, 1200);
   }
 }
 
-function gameOver(v) {
-  G.gamePaused = true;
-  if (v) {
+function checkLC() {
+  const l = GAME.levels[GAME.levelIndex];
+  const remaining = GAME.cards.filter(c => !c.matched).length;
+  if (remaining === 0 && GAME.matched >= l.pairs) {
+    GAME.gamePaused = true;
+    playSound('win');
+    shakeS(1.2);
+    setTimeout(() => {
+      if (typeof onLC === 'function') {
+        onLC();
+      } else if (GAME.levelIndex + 1 < GAME.levels.length) {
+        GAME.levelIndex++;
+        restartGame();
+      } else {
+        gameOver(true);
+      }
+    }, 1500);
+  }
+}
+
+function takeDamage() {
+  GAME.handDamage++;
+  updateHUD();
+  GAME.handShaking = true;
+  GAME.off = {
+    x: (Math.random() - 0.5) * 5,
+    y: (Math.random() - 0.5) * 5
+  };
+  setTimeout(() => {
+    GAME.handShaking = false;
+    GAME.off = { x: 0, y: 0 };
+  }, 500);
+
+  const maxDmg = GAME.levels[GAME.levelIndex]?.maxHandDamage ?? 5;
+  if (GAME.handDamage >= maxDmg) {
+    gameOver(false);
+  }
+}
+
+function actHM() {
+  document.body.setAttribute('data-theme', 'hardcore');
+  const indicator = document.getElementById('theme-indicator');
+  if (indicator) indicator.textContent = 'Tema: Hardcore';
+  playSound('sc');
+  shakeS(2.0);
+  spPart(GAME.canvas.width / 2, GAME.canvas.height / 2, 50, 'hc');
+  GAME.cards.forEach(c => {
+    if (!c.matched) c.expr = 'shocked';
+  });
+  GAME.handDamage = GAME.levels[GAME.levelIndex]?.maxHandDamage ?? 5;
+  updateHUD();
+}
+
+function gameOver(won) {
+  GAME.gamePaused = true;
+  if (won) {
     playSound('win');
     shakeS(1.5);
-    setTimeout(onLC, 2000);
+    setTimeout(() => {
+      if (confirm('¡Has completado todos los niveles! ¿Reiniciar?')) {
+        GAME.levelIndex = 0;
+        restartGame();
+      }
+    }, 1200);
   } else {
     actHM();
     setTimeout(() => {
-      if (confirm('Fase completada. ¿Reiniciar?')) restartGame();
-    }, 2000);
+      if (confirm('Fase fallida. ¿Reiniciar?')) {
+        restartGame();
+      }
+    }, 1800);
   }
 }
 
-function startA() {
-  if (G.animRunning) return; // Evita duplicar bucles de animación
-  G.animRunning = true;
-
-  const c = G.canvas;
-  const ctx = c.getContext('2d');
-
-  function a() {
-    ctx.fillStyle = '#f5f0e8';
-    ctx.fillRect(0, 0, c.width, c.height);
-
-    const sx = G.handShaking ? G.off.x : 0;
-    const sy = G.handShaking ? G.off.y : 0;
-
-    drawC(ctx, sx, sy);
-    drawHC(ctx, sx, sy);
-
-    if (c.parts) {
-      c.parts = c.parts.filter(p => {
-        p.life -= p.decay;
-        p.x += p.vx;
-        p.y += p.vy;
-        return p.life > 0;
-      });
-      c.parts.forEach(p => {
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = p.life;
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-      });
-      ctx.globalAlpha = 1;
-    }
-
-    requestAnimationFrame(a);
-  }
-
-  requestAnimationFrame(a);
+function restartGame() {
+  document.body.setAttribute('data-theme', 'calm');
+  const indicator = document.getElementById('theme-indicator');
+  if (indicator) indicator.textContent = 'Tema: Calm';
+  GAME.handDamage = 0;
+  GAME.handShaking = false;
+  GAME.shaking = false;
+  GAME.gamePaused = false;
+  GAME.moves = 0;
+  GAME.off = { x: 0, y: 0 };
+  GAME.flipped = [];
+  genCards();
+  showPreview();
+  updateHUD();
+  startA();
 }
 
-function drawC(ctx, sx = 0, sy = 0) {
-  const l = G.levels[G.lvl];
-  const aw = G.canvas.width - 40;
-  const ah = G.canvas.height - 120;
-  const cw = Math.floor(aw / l.c) * 0.9;
-  const ch = Math.floor(ah / l.r) * 0.9;
-  const g = Math.max(
-    2,
-    Math.min(
-      (aw - cw * l.c) / (l.c + 1),
-      (ah - ch * l.r) / (l.r + 1)
-    )
-  );
-  const ox = (G.canvas.width - cw * l.c - g * (l.c + 1)) / 2;
-  const oy = (G.canvas.height - ch * l.r - g * (l.r + 1)) / 2;
-
-  G.cards.forEach((c, i) => {
-    if (c.m) return;
-    const col = i % l.c;
-    const row = Math.floor(i / l.c);
-    const x = ox + col * (cw + g) + sx;
-    const y = oy + row * (ch + g) + sy;
-    const expr = G.exp[c.e || 'happy'];
-    const cs = G.colors[c.co % G.colors.length];
-
-    if (c.f) {
-      drawFU(ctx, x, y, c, cs, expr, cw, ch);
-    } else {
-      dCB(ctx, x, y, cs, cw, ch);
-    }
+function handleCutFunc() {
+  playSound('sc');
+  shakeS(1.4);
+  document.body.setAttribute('data-theme', 'hardcore');
+  const indicator = document.getElementById('theme-indicator');
+  if (indicator) indicator.textContent = 'Tema: Hardcore';
+  spPart(GAME.canvas.width / 2, GAME.canvas.height / 2, 30, 'hc');
+  GAME.cards.forEach(c => {
+    if (!c.matched) c.expr = 'shocked';
   });
+  takeDamage();
+  setTimeout(() => {
+    document.body.setAttribute('data-theme', 'calm');
+    if (indicator) indicator.textContent = 'Tema: Calm';
+  }, 1400);
 }
 
-function dCB(ctx, x, y, cs, cw = 70, ch = 70) {
+function shakeS(intensity = 1) {
+  const c = GAME.canvas;
+  const duration = 1400;
+  const start = performance.now();
+  GAME.shaking = true;
+
+  const step = () => {
+    const elapsed = performance.now() - start;
+    const p = Math.min(elapsed / duration, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+    const x = (Math.random() - 0.5) * 20 * intensity * (1 - ease);
+    const y = (Math.random() - 0.5) * 20 * intensity * (1 - ease);
+    c.style.transform = `translate(${x}px, ${y}px)`;
+
+    if (p < 1) {
+      requestAnimationFrame(step);
+    } else {
+      c.style.transform = '';
+      GAME.shaking = false;
+    }
+  };
+
+  requestAnimationFrame(step);
+}
+
+function spPart(x, y, count, type) {
+  const cols = type === 'hc' ? ['#ff00ff', '#ff69b4'] : ['#f1c40f', '#ffd700'];
+  for (let i = 0; i < count; i++) {
+    GAME.particles.push({
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 8,
+      vy: (Math.random() - 0.5) * 8,
+      life: 1,
+      decay: Math.random() * 0.02 + 0.01,
+      size: Math.random() * 5 + 2,
+      color: cols[Math.floor(Math.random() * cols.length)]
+    });
+  }
+}
+
+function playSound(type) {
+  if (!window.soundEngine) return;
+  if (type === 'fl' && typeof soundEngine.flip === 'function') soundEngine.flip();
+  else if (type === 'mt' && typeof soundEngine.match === 'function') soundEngine.match();
+  else if (type === 'sc' && typeof soundEngine.snapCut === 'function') soundEngine.snapCut();
+  else if (type === 'win' && typeof soundEngine.win === 'function') soundEngine.win();
+}
+
+function updateHUD() {
+  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  const lvlEl = document.getElementById('level');
+  const cardsEl = document.getElementById('cards-count');
+  const movesEl = document.getElementById('moves');
+  const handEl = document.getElementById('hand-phase');
+  const maxEl = document.getElementById('max-phase');
+
+  if (lvlEl) lvlEl.textContent = GAME.levelIndex + 1;
+  if (cardsEl) cardsEl.textContent = l.total || GAME.cards.length;
+  if (movesEl) movesEl.textContent = GAME.moves;
+  if (handEl) handEl.textContent = GAME.handDamage;
+  if (maxEl) maxEl.textContent = l.maxHandDamage;
+}
+
+function roundR(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function dCB(ctx, x, y, cs, cw, ch) {
   ctx.fillStyle = cs.bg;
   ctx.strokeStyle = cs.accent;
   ctx.lineWidth = 2;
@@ -289,29 +383,12 @@ function dCB(ctx, x, y, cs, cw = 70, ch = 70) {
   }
 }
 
-function drawFU(ctx, x, y, c, cs, expr, cw, ch) {
-  ctx.fillStyle = cs.bg;
-  ctx.strokeStyle = cs.accent;
-  ctx.lineWidth = 2;
-  roundR(ctx, x + 2, y + 2, cw - 4, ch - 4, 6);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.shadowColor = 'rgba(0,0,0,0.3)';
-  ctx.shadowBlur = 4;
-  drawEX(ctx, expr, x + 5, y + 5, cw - 10, ch - 10);
-  drawSYM(ctx, c.t, x + cw / 2, y + ch / 2, Math.min(cw, ch) * 0.4);
-  ctx.shadowColor = 'transparent';
-}
-
 function drawEX(ctx, expr, cx, cy, w, h) {
   const es = 6;
   const mw = w * 0.6;
-  ctx.fillStyle = '#2c3e50';
   const x1 = cx + 8, y1 = cy + 14;
   const x2 = cx + w - 8, y2 = cy + 14;
 
-  // Ojos
   if (expr && expr.e) {
     ctx.fillStyle = '#e74c3c';
     ctx.beginPath();
@@ -329,7 +406,6 @@ function drawEX(ctx, expr, cx, cy, w, h) {
     ctx.stroke();
   }
 
-  // Boca
   if (expr && expr.s) {
     ctx.fillStyle = '#2ecc71';
     ctx.beginPath();
@@ -390,41 +466,60 @@ function drawSYM(ctx, t, cx, cy, size) {
   ctx.restore();
 }
 
-function roundR(ctx, x, y, w, h, r) {
-  if (r > w / 2) r = w / 2;
-  if (r > h / 2) r = h / 2;
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
+function drawFU(ctx, x, y, c, cs, expr, cw, ch) {
+  ctx.fillStyle = cs.bg;
+  ctx.strokeStyle = cs.accent;
+  ctx.lineWidth = 2;
+  roundR(ctx, x + 2, y + 2, cw - 4, ch - 4, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.shadowColor = 'rgba(0,0,0,0.3)';
+  ctx.shadowBlur = 4;
+  drawEX(ctx, expr, x + 5, y + 5, cw - 10, ch - 10);
+  drawSYM(ctx, c.type, x + cw / 2, y + ch / 2, Math.min(cw, ch) * 0.4);
+  ctx.shadowColor = 'transparent';
+}
+
+function drawC(ctx, sx = 0, sy = 0) {
+  const { l, cw, ch, g, ox, oy } = getGridMetrics();
+
+  GAME.cards.forEach((c, i) => {
+    if (c.matched) return;
+    const col = i % l.cols;
+    const row = Math.floor(i / l.cols);
+    const x = ox + col * (cw + g) + sx;
+    const y = oy + row * (ch + g) + sy;
+    const expr = GAME.exp[c.expr || 'happy'];
+    const cs = GAME.colors[(c.colorIdx ?? 0) % GAME.colors.length];
+
+    if (c.faceUp) {
+      drawFU(ctx, x, y, c, cs, expr, cw, ch);
+    } else {
+      dCB(ctx, x, y, cs, cw, ch);
+    }
+  });
 }
 
 function drawHC(ctx, sx = 0, sy = 0) {
-  const p = G.pos;
+  const p = GAME.pos;
   if (!p) return;
 
   const hx = p.x + sx - 50;
   const hy = p.y + sy - 70;
   const mx = 20, my = 20;
-  const Mx = G.canvas.width - 130, My = G.canvas.height - 130;
+  const Mx = GAME.canvas.width - 130, My = GAME.canvas.height - 130;
   const fx = Math.max(mx, Math.min(Mx, hx));
   const fy = Math.max(my, Math.min(My, hy));
 
-  const hs = Math.max(50, 130 - G.handDamage * 18);
-  const fade = G.handDamage >= 5 ? 0.3 : 1;
+  const hs = Math.max(50, 130 - GAME.handDamage * 18);
+  const fade = GAME.handDamage >= 5 ? 0.3 : 1;
 
   let hc;
-  if (G.handDamage >= 5) hc = '#2a0a0a';
-  else if (G.handDamage >= 4) hc = '#5a0000';
-  else if (G.handDamage >= 3) hc = '#7f0000';
-  else if (G.handDamage >= 2) hc = '#e74c3c';
+  if (GAME.handDamage >= 5) hc = '#2a0a0a';
+  else if (GAME.handDamage >= 4) hc = '#5a0000';
+  else if (GAME.handDamage >= 3) hc = '#7f0000';
+  else if (GAME.handDamage >= 2) hc = '#e74c3c';
   else hc = '#2c3e50';
 
   ctx.save();
@@ -439,7 +534,7 @@ function drawHC(ctx, sx = 0, sy = 0) {
   ctx.fill();
   ctx.stroke();
 
-  const fc = Math.max(1, 5 - G.handDamage);
+  const fc = Math.max(1, 5 - GAME.handDamage);
   const fs = hs / (fc + 1);
   const fw = hs * 0.07;
   const fl = hs * 0.5;
@@ -455,16 +550,15 @@ function drawHC(ctx, sx = 0, sy = 0) {
     ctx.closePath();
     ctx.fill();
 
-    if (G.handDamage === 0) {
+    if (GAME.handDamage === 0) {
       ctx.fillStyle = '#fff';
       ctx.beginPath();
       ctx.moveTo(fingerX + fw * 0.2, -fl);
       ctx.lineTo(fingerX + fw * 0.8, -fl);
-      ctx.quadraticCurveTo(fingerX + fw / 2, -fl + 2, fingerX + fw / 2, -fl + 2);
       ctx.lineTo(fingerX + fw / 2, -fl + 5);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = hc; // Restaurar color de la mano para el siguiente dedo
+      ctx.fillStyle = hc;
     }
 
     ctx.strokeStyle = 'rgba(255,255,255,0.2)';
@@ -479,216 +573,77 @@ function drawHC(ctx, sx = 0, sy = 0) {
   ctx.ellipse(0, hs * 0.25, hs * 0.4, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (G.handDamage === 1) {
-    ctx.fillStyle = '#ff0000';
-    ctx.globalAlpha = 0.5;
-    ctx.beginPath();
-    ctx.arc(-hs * 0.3, -hs * 0.35, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-
-  if (G.handDamage >= 5) {
-    ctx.strokeStyle = '#2a0a0a';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -hs * 0.55);
-    ctx.stroke();
-
-    ctx.fillStyle = '#2a0a0a';
-    for (let i = 0; i < 2; i++) {
-      const rx = (Math.random() - 0.5) * hs * 0.3;
-      const ry = -hs * 0.2 + i * 6;
-      ctx.beginPath();
-      ctx.arc(rx, ry, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
   ctx.restore();
 }
 
-function actHM() {
-  document.body.setAttribute('data-theme', 'hardcore');
-  document.getElementById('theme-indicator').textContent = 'Tema: Hardcore';
-  playSound('sc');
-  shakeS(2.0);
-  spPart(G.canvas.width / 2, G.canvas.height / 2, 50, 'hc');
-  G.cards.forEach(c => {
-    if (!c.m) c.e = 'shocked';
-  });
-  G.handDamage = 5;
-  updateHUD();
-}
+function startA() {
+  if (GAME.animRunning) return;
+  GAME.animRunning = true;
 
-function restartGame() {
-  document.body.setAttribute('data-theme', 'calm');
-  document.getElementById('theme-indicator').textContent = 'Tema: Calm';
-  G.handDamage = 0;
-  G.handShaking = false;
-  G.gamePaused = false;
-  G.off = { x: 0, y: 0 };
-  G.matched = [];
-  G.flipped = [];
-  genCards();
-  showP();
-  updateHUD();
-  startA();
-}
+  const c = GAME.canvas;
+  const ctx = GAME.ctx;
 
-function handleCutFunc() {
-  playSound('sc');
-  shakeS(1.4);
-  document.body.setAttribute('data-theme', 'hardcore');
-  document.getElementById('theme-indicator').textContent = 'Tema: Hardcore';
-  spPart(G.canvas.width / 2, G.canvas.height / 2, 30, 'hc');
-  G.cards.forEach(c => {
-    if (!c.m) c.e = 'shocked';
-  });
-  takeDamage();
-  setTimeout(() => {
-    document.body.setAttribute('data-theme', 'calm');
-    document.getElementById('theme-indicator').textContent = 'Tema: Calm';
-  }, 1400);
-}
+  function frame() {
+    ctx.fillStyle = '#f5f0e8';
+    ctx.fillRect(0, 0, c.width, c.height);
 
-function shakeS(i = 1) {
-  const c = G.canvas;
-  const d = 1400;
-  const start = performance.now();
+    const sx = GAME.handShaking ? GAME.off.x : 0;
+    const sy = GAME.handShaking ? GAME.off.y : 0;
 
-  const a = () => {
-    const elapsed = performance.now() - start;
-    const p = Math.min(elapsed / d, 1);
-    const ease = 1 - Math.pow(1 - p, 3);
-    const x = (Math.random() - 0.5) * 20 * i * (1 - ease);
-    const y = (Math.random() - 0.5) * 20 * i * (1 - ease);
-    c.style.transform = `translate(${x}px, ${y}px)`;
+    drawC(ctx, sx, sy);
+    drawHC(ctx, sx, sy);
 
-    if (p < 1) {
-      requestAnimationFrame(a);
-    } else {
-      c.style.transform = '';
+    if (GAME.particles.length > 0) {
+      GAME.particles = GAME.particles.filter(p => {
+        p.life -= p.decay;
+        p.x += p.vx;
+        p.y += p.vy;
+        return p.life > 0;
+      });
+      GAME.particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      });
+      ctx.globalAlpha = 1;
     }
-  };
 
-  requestAnimationFrame(a);
-}
-
-function spPart(x, y, c, t) {
-  const el = G.canvas;
-  if (!el.parts) el.parts = [];
-  const cols = t === 'hc' ? ['#ff00ff', '#ff69b4'] : ['#f1c40f', '#ffd700'];
-
-  for (let i = 0; i < c; i++) {
-    el.parts.push({
-      x: x,
-      y: y,
-      vx: (Math.random() - 0.5) * 8,
-      vy: (Math.random() - 0.5) * 8,
-      life: 1,
-      decay: Math.random() * 0.02 + 0.01,
-      size: Math.random() * 5 + 2,
-      color: cols[Math.floor(Math.random() * cols.length)]
-    });
+    requestAnimationFrame(frame);
   }
+
+  requestAnimationFrame(frame);
 }
 
-function playSound(t) {
-  if (!window.soundEngine) return;
-  if (t === 'fl') soundEngine.flip();
-  else if (t === 'mt') soundEngine.match();
-  else if (t === 'sc') soundEngine.snapCut();
-  else soundEngine.win();
+function handlePointerMove(e) {
+  GAME.pos = getPE(e);
 }
 
-function updateHUD() {
-  document.getElementById('level').textContent = G.lvl + 1;
-  document.getElementById('cards-count').textContent = G.levels[G.lvl]?.t || 6;
-  document.getElementById('moves').textContent = G.moves;
-  document.getElementById('hand-phase').textContent = G.handDamage;
-}
+function handlePointerDown(e) {
+  const pt = getPE(e);
+  GAME.pos = pt;
+  if (!GAME.levelStarted || GAME.gamePaused || GAME.flipped.length >= 2) return;
 
-function checkLC() {
-  const r = G.cards.filter(c => !c.m).length;
-  if (r === 0 && G.matched.length === G.levels[G.lvl].p) {
-    playSound('win');
-    shakeS(1.2);
-    setTimeout(onLC, 1500);
-  }
-}
-
-function takeDamage() {
-  G.handDamage++;
-  updateHUD();
-  G.handShaking = true;
-  G.off = {
-    x: (Math.random() - 0.5) * 5,
-    y: (Math.random() - 0.5) * 5
-  };
-  setTimeout(() => {
-    G.handShaking = false;
-    G.off = { x: 0, y: 0 };
-  }, 500);
-
-  if (G.handDamage >= G.levels[G.lvl].mh) {
-    gameOver(false);
-  }
-}
-
-function checkCC(p) {
-  if (!G.levelStarted) return null;
-  for (const c of G.cards) {
-    if (c.m || c.f) continue;
-    const r = getCR(c);
-    if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) {
-      return c;
+  for (const c of GAME.cards) {
+    if (c.matched || c.faceUp) continue;
+    const r = getCardRect(c);
+    if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+      flipCard(c);
+      break;
     }
   }
-  return null;
 }
 
-function getCR(c) {
-  const i = G.cards.indexOf(c);
-  const lvl = G.levels[G.lvl];
-  const col = i % lvl.c;
-  const row = Math.floor(i / lvl.c);
-  const aw = G.canvas.width - 40;
-  const ah = G.canvas.height - 120;
-  const cw = Math.floor(aw / lvl.c) * 0.9;
-  const ch = Math.floor(ah / lvl.r) * 0.9;
-  const g = Math.max(
-    2,
-    Math.min(
-      (aw - cw * lvl.c) / (lvl.c + 1),
-      (ah - ch * lvl.r) / (lvl.r + 1)
-    )
-  );
-  const ox = (G.canvas.width - cw * lvl.c - g * (lvl.c + 1)) / 2;
-  const oy = (G.canvas.height - ch * lvl.r - g * (lvl.r + 1)) / 2;
-
-  return {
-    x: ox + col * (cw + g),
-    y: oy + row * (ch + g),
-    w: cw,
-    h: ch
-  };
+const cutBtn = document.getElementById('cut-btn');
+if (cutBtn) {
+  cutBtn.onclick = handleCutFunc;
 }
 
-function flipCard(c) {
-  if (c.m || G.flipped.length >= 2 || c.f) return;
-  c.f = true;
-  G.flipped.push(c);
-  updateHUD();
-}
+GAME.canvas.addEventListener('pointermove', handlePointerMove);
+GAME.canvas.addEventListener('pointerdown', handlePointerDown);
+GAME.canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 
-G.canvas.addEventListener('touchmove', e => {
-  e.preventDefault();
-}, { passive: false });
-
-G.levels.push({ r: 4, c: 5, t: 20, p: 10, pm: 2000, mh: 5 });
-document.getElementById('max-phase').textContent = G.levels[G.lvl].mh;
-
-// Inicializar juego
+// Inicialización
 genCards();
-showP();
+showPreview();
+updateHUD();
+startA();
