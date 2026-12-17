@@ -91,13 +91,6 @@ function takedamage() {
   }
 }
 
-// Game over
-function gameOver(v) {
-  if (v) if (window.soundEngine) window.soundEngine.win();
-  document.body.setAttribute('data-theme', 'hardcore');
-  setTimeout(() => { if (confirm('Game Over. Reintentar?')) restartGame(); }, 1000);
-}
-
 // CUT button
 document.getElementById('cut-btn').onclick = () => {
   if (window.soundEngine) window.soundEngine.snapCut();
