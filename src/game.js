@@ -12,6 +12,8 @@ const GAME = {
   moves: 0,
   handDamage: 0,
   levelIndex: 0,
+  levelConfig: null,
+  onLevelComplete: null,
   shaking: false,
   handShaking: false,
   gamePaused: false,
@@ -37,9 +39,20 @@ GAME.ctx = GAME.canvas.getContext('2d');
 GAME.levels = window.LEVELS || [
   { rows: 2, cols: 3, total: 6, pairs: 3, previewMs: 1200, maxHandDamage: 3 },
   { rows: 3, cols: 4, total: 12, pairs: 6, previewMs: 1500, maxHandDamage: 4 },
-  { rows: 4, cols: 4, total: 16, pairs: 8, previewMs: 1800, maxHandDamage: 4 }
+  { rows: 4, cols: 4, total: 16, pairs: 8, previewMs: 1800, maxHandDamage: 4 },
+  { rows: 4, cols: 5, total: 20, pairs: 10, previewMs: 2000, maxHandDamage: 5 }
 ];
-GAME.levels.push({ rows: 4, cols: 5, total: 20, pairs: 10, previewMs: 2000, maxHandDamage: 5 });
+
+function resizeCanvas() {
+  const maxW = Math.min(window.innerWidth - 32, 900);
+  const maxH = Math.min(window.innerHeight - 130, 650);
+  GAME.canvas.width = Math.max(300, maxW);
+  GAME.canvas.height = Math.max(260, maxH);
+}
+
+function getActiveLevel() {
+  return GAME.levelConfig || GAME.levels[GAME.levelIndex] || GAME.levels[0];
+}
 
 function getPE(e) {
   const src = e.touches && e.touches.length > 0
@@ -55,13 +68,13 @@ function getPE(e) {
 }
 
 function getGridMetrics() {
-  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  const l = getActiveLevel();
   const aw = GAME.canvas.width - 40;
-  const ah = GAME.canvas.height - 120;
+  const ah = GAME.canvas.height - 80;
   const cw = Math.floor(aw / l.cols) * 0.9;
   const ch = Math.floor(ah / l.rows) * 0.9;
   const g = Math.max(
-    2,
+    4,
     Math.min(
       (aw - cw * l.cols) / (l.cols + 1),
       (ah - ch * l.rows) / (l.rows + 1)
@@ -86,7 +99,7 @@ function getCardRect(c) {
 }
 
 function genCards() {
-  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  const l = getActiveLevel();
   const pairs = l.pairs;
   GAME.cards = [];
   GAME.flipped = [];
@@ -111,7 +124,7 @@ function genCards() {
 }
 
 function showPreview() {
-  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  const l = getActiveLevel();
   GAME.levelStarted = false;
   GAME.cards.forEach(c => {
     if (!c.matched) c.faceUp = true;
@@ -165,15 +178,15 @@ function checkMatch() {
 }
 
 function checkLC() {
-  const l = GAME.levels[GAME.levelIndex];
+  const l = getActiveLevel();
   const remaining = GAME.cards.filter(c => !c.matched).length;
   if (remaining === 0 && GAME.matched >= l.pairs) {
     GAME.gamePaused = true;
     playSound('win');
     shakeS(1.2);
     setTimeout(() => {
-      if (typeof onLC === 'function') {
-        onLC();
+      if (typeof GAME.onLevelComplete === 'function') {
+        GAME.onLevelComplete();
       } else if (GAME.levelIndex + 1 < GAME.levels.length) {
         GAME.levelIndex++;
         restartGame();
@@ -197,7 +210,7 @@ function takeDamage() {
     GAME.off = { x: 0, y: 0 };
   }, 500);
 
-  const maxDmg = GAME.levels[GAME.levelIndex]?.maxHandDamage ?? 5;
+  const maxDmg = getActiveLevel()?.maxHandDamage ?? 5;
   if (GAME.handDamage >= maxDmg) {
     gameOver(false);
   }
@@ -213,7 +226,7 @@ function actHM() {
   GAME.cards.forEach(c => {
     if (!c.matched) c.expr = 'shocked';
   });
-  GAME.handDamage = GAME.levels[GAME.levelIndex]?.maxHandDamage ?? 5;
+  GAME.handDamage = getActiveLevel()?.maxHandDamage ?? 5;
   updateHUD();
 }
 
@@ -249,27 +262,11 @@ function restartGame() {
   GAME.moves = 0;
   GAME.off = { x: 0, y: 0 };
   GAME.flipped = [];
+  resizeCanvas();
   genCards();
   showPreview();
   updateHUD();
   startA();
-}
-
-function handleCutFunc() {
-  playSound('sc');
-  shakeS(1.4);
-  document.body.setAttribute('data-theme', 'hardcore');
-  const indicator = document.getElementById('theme-indicator');
-  if (indicator) indicator.textContent = 'Tema: Hardcore';
-  spPart(GAME.canvas.width / 2, GAME.canvas.height / 2, 30, 'hc');
-  GAME.cards.forEach(c => {
-    if (!c.matched) c.expr = 'shocked';
-  });
-  takeDamage();
-  setTimeout(() => {
-    document.body.setAttribute('data-theme', 'calm');
-    if (indicator) indicator.textContent = 'Tema: Calm';
-  }, 1400);
 }
 
 function shakeS(intensity = 1) {
@@ -322,18 +319,16 @@ function playSound(type) {
 }
 
 function updateHUD() {
-  const l = GAME.levels[GAME.levelIndex] || GAME.levels[0];
+  const l = getActiveLevel();
   const lvlEl = document.getElementById('level');
   const cardsEl = document.getElementById('cards-count');
   const movesEl = document.getElementById('moves');
   const handEl = document.getElementById('hand-phase');
-  const maxEl = document.getElementById('max-phase');
 
   if (lvlEl) lvlEl.textContent = GAME.levelIndex + 1;
   if (cardsEl) cardsEl.textContent = l.total || GAME.cards.length;
   if (movesEl) movesEl.textContent = GAME.moves;
   if (handEl) handEl.textContent = GAME.handDamage;
-  if (maxEl) maxEl.textContent = l.maxHandDamage;
 }
 
 function roundR(ctx, x, y, w, h, r) {
@@ -614,36 +609,50 @@ function startA() {
   requestAnimationFrame(frame);
 }
 
-function handlePointerMove(e) {
-  GAME.pos = getPE(e);
-}
+let eventsBound = false;
+function bindEvents() {
+  if (eventsBound) return;
+  eventsBound = true;
 
-function handlePointerDown(e) {
-  const pt = getPE(e);
-  GAME.pos = pt;
-  if (!GAME.levelStarted || GAME.gamePaused || GAME.flipped.length >= 2) return;
+  GAME.canvas.addEventListener('pointermove', e => {
+    GAME.pos = getPE(e);
+  });
 
-  for (const c of GAME.cards) {
-    if (c.matched || c.faceUp) continue;
-    const r = getCardRect(c);
-    if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
-      flipCard(c);
-      break;
+  GAME.canvas.addEventListener('pointerdown', e => {
+    const pt = getPE(e);
+    GAME.pos = pt;
+    if (!GAME.levelStarted || GAME.gamePaused || GAME.flipped.length >= 2) return;
+
+    for (const c of GAME.cards) {
+      if (c.matched || c.faceUp) continue;
+      const r = getCardRect(c);
+      if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+        flipCard(c);
+        break;
+      }
     }
+  });
+
+  GAME.canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  window.addEventListener('resize', resizeCanvas);
+}
+
+export function initGame(levelConfig, onLevelComplete) {
+  if (levelConfig) {
+    GAME.levelConfig = levelConfig;
+    const foundIdx = GAME.levels.indexOf(levelConfig);
+    if (foundIdx !== -1) GAME.levelIndex = foundIdx;
   }
+  if (typeof onLevelComplete === 'function') {
+    GAME.onLevelComplete = onLevelComplete;
+  }
+
+  bindEvents();
+  restartGame();
+
+  return {
+    takeDamage,
+    restart: restartGame,
+    getState: () => GAME
+  };
 }
-
-const cutBtn = document.getElementById('cut-btn');
-if (cutBtn) {
-  cutBtn.onclick = handleCutFunc;
-}
-
-GAME.canvas.addEventListener('pointermove', handlePointerMove);
-GAME.canvas.addEventListener('pointerdown', handlePointerDown);
-GAME.canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-
-// Inicialización
-genCards();
-showPreview();
-updateHUD();
-startA();
