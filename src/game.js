@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { genCards, createCardMeshes, positionCards, showPreview, flipCard, updateCardsAnimation } from './cards.js';
+import { createCardMeshes, positionCards, showPreview, flipCard, updateCardsAnimation } from './cards.js';
 import { createHand, updateHandDamage, updateHandAnimation } from './hand.js';
 /*
  * src/game.js - MEMORY SNAP
