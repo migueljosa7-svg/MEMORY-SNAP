@@ -1,8 +1,20 @@
 import * as THREE from 'three';
 import { GAME, getActiveLevel, playSound, updateHUD } from './state.js';
 
-const NEUTRAL_BACK_COLOR = 0x252c36;
-const NEUTRAL_FRAME_COLOR = 0x3f4956;
+const NEUTRAL_BACK_COLOR = 0x222731;
+const NEUTRAL_FRAME_COLOR = 0x3a4250;
+const OUTLINE_COLOR = 0x12151c;
+
+function addToonOutline(parent, geo, scaleFactor = 1.04) {
+    const mat = new THREE.MeshBasicMaterial({
+        color: OUTLINE_COLOR,
+        side: THREE.BackSide
+    });
+    const outline = new THREE.Mesh(geo, mat);
+    outline.scale.setScalar(scaleFactor);
+    parent.add(outline);
+    return outline;
+}
 
 export function genCards() {
     const l = getActiveLevel();
@@ -30,34 +42,35 @@ export function genCards() {
 
 function createSymbolMesh(type, accentColor) {
     const mat = new THREE.MeshStandardMaterial({
-        color: type === 4 ? 0xe74c3c : accentColor,
-        roughness: 0.3,
-        metalness: 0.25
+        color: type === 4 ? 0xe63946 : accentColor,
+        roughness: 0.35,
+        metalness: 0.15
     });
 
     let geo;
     switch (type) {
         case 0:
-            geo = new THREE.CylinderGeometry(0.24, 0.24, 0.06, 24);
+            geo = new THREE.CylinderGeometry(0.24, 0.24, 0.065, 24);
             geo.rotateX(Math.PI / 2);
             break;
         case 1:
-            geo = new THREE.BoxGeometry(0.42, 0.42, 0.06);
+            geo = new THREE.BoxGeometry(0.42, 0.42, 0.065);
             break;
         case 2:
-            geo = new THREE.ConeGeometry(0.28, 0.46, 3);
+            geo = new THREE.ConeGeometry(0.29, 0.48, 3);
             break;
         case 3:
-            geo = new THREE.OctahedronGeometry(0.26, 0);
+            geo = new THREE.OctahedronGeometry(0.27, 0);
             break;
         default:
-            geo = new THREE.TorusGeometry(0.2, 0.07, 12, 24);
+            geo = new THREE.TorusGeometry(0.2, 0.072, 12, 24);
             break;
     }
 
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.z = 0.08;
+    mesh.position.z = 0.085;
     mesh.castShadow = true;
+    addToonOutline(mesh, geo, 1.08);
     return mesh;
 }
 
@@ -67,11 +80,12 @@ export function createCardMesh(card, index) {
     const height = 1.62;
     const group = new THREE.Group();
 
+    // Cara frontal con color y símbolo propios de cada carta
     const faceGeo = new THREE.BoxGeometry(width, height, 0.08);
     const faceMat = new THREE.MeshStandardMaterial({
         color: palette.bg,
-        roughness: 0.34,
-        metalness: 0.1
+        roughness: 0.36,
+        metalness: 0.08
     });
     const faceMesh = new THREE.Mesh(faceGeo, faceMat);
     faceMesh.position.z = 0.015;
@@ -82,11 +96,12 @@ export function createCardMesh(card, index) {
     const symMesh = createSymbolMesh(card.type, palette.accent);
     group.add(symMesh);
 
+    // Marco y dorso 100% neutros en todas las cartas (sin revelar pareja)
     const frameGeo = new THREE.BoxGeometry(width + 0.05, height + 0.05, 0.05);
     const frameMat = new THREE.MeshStandardMaterial({
         color: NEUTRAL_FRAME_COLOR,
         roughness: 0.45,
-        metalness: 0.25
+        metalness: 0.2
     });
     const frameMesh = new THREE.Mesh(frameGeo, frameMat);
     frameMesh.position.z = -0.01;
@@ -95,8 +110,8 @@ export function createCardMesh(card, index) {
     const backGeo = new THREE.BoxGeometry(width, height, 0.04);
     const backMat = new THREE.MeshStandardMaterial({
         color: NEUTRAL_BACK_COLOR,
-        roughness: 0.48,
-        metalness: 0.18
+        roughness: 0.5,
+        metalness: 0.14
     });
     const backMesh = new THREE.Mesh(backGeo, backMat);
     backMesh.position.z = -0.04;
@@ -104,6 +119,21 @@ export function createCardMesh(card, index) {
     backMesh.castShadow = true;
     backMesh.receiveShadow = true;
     group.add(backMesh);
+
+    // Emblema neutro en el dorso para dar textura sin dar pistas
+    const emblemGeo = new THREE.RingGeometry(0.14, 0.21, 24);
+    const emblemMat = new THREE.MeshStandardMaterial({
+        color: 0x566275,
+        roughness: 0.4,
+        metalness: 0.25,
+        side: THREE.DoubleSide
+    });
+    const emblemMesh = new THREE.Mesh(emblemGeo, emblemMat);
+    emblemMesh.position.z = -0.063;
+    emblemMesh.rotation.y = Math.PI;
+    group.add(emblemMesh);
+
+    addToonOutline(group, new THREE.BoxGeometry(width + 0.06, height + 0.06, 0.14), 1.02);
 
     group.userData = {
         card,
