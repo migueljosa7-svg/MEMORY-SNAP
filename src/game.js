@@ -1,3 +1,4 @@
+import * as THREE from "three";
 /*
  * src/game.js - MEMORY SNAP
  * Bucle Canvas + punteros + hand cursor + sistema de niveles/daño
