@@ -71,17 +71,23 @@ function getGridMetrics() {
   const l = getActiveLevel();
   const aw = GAME.canvas.width - 40;
   const ah = GAME.canvas.height - 80;
-  const cw = Math.floor(aw / l.cols) * 0.9;
-  const ch = Math.floor(ah / l.rows) * 0.9;
-  const g = Math.max(
-    4,
-    Math.min(
-      (aw - cw * l.cols) / (l.cols + 1),
-      (ah - ch * l.rows) / (l.rows + 1)
-    )
-  );
+  
+  // Usar Math.min para que las cartas quepan tanto ancho como alto
+  // Esto evita que se corten en niveles con muchas filas/columnas
+  const maxCardSize = Math.min(aw / l.cols, ah / l.rows) * 0.85;
+  const cw = maxCardSize;
+  const ch = maxCardSize;
+  
+  // Gap calculado en proporción al tamaño de la carta
+  const g = Math.max(3, Math.min(
+    (aw - cw * l.cols) / (l.cols + 1),
+    (ah - ch * l.rows) / (l.rows + 1)
+  ));
+  
+  // Centro del tablero
   const ox = (GAME.canvas.width - cw * l.cols - g * (l.cols + 1)) / 2;
   const oy = (GAME.canvas.height - ch * l.rows - g * (l.rows + 1)) / 2;
+  
   return { l, cw, ch, g, ox, oy };
 }
 
@@ -525,77 +531,228 @@ function drawC(ctx, sx = 0, sy = 0) {
   });
 }
 
-function drawHC(ctx, sx = 0, sy = 0) {
+function drawHandCursor(ctx, sx = 0, sy = 0) {
   const p = GAME.pos;
   if (!p) return;
 
-  const hx = p.x + sx - 50;
-  const hy = p.y + sy - 70;
-  const mx = 20, my = 20;
-  const Mx = GAME.canvas.width - 130, My = GAME.canvas.height - 130;
+  const hx = p.x + sx;
+  const hy = p.y + sy;
+  const mx = 30, my = 30;
+  const Mx = GAME.canvas.width - 220, My = GAME.canvas.height - 220;
   const fx = Math.max(mx, Math.min(Mx, hx));
   const fy = Math.max(my, Math.min(My, hy));
 
-  const hs = Math.max(50, 130 - GAME.handDamage * 18);
-  const fade = GAME.handDamage >= 5 ? 0.3 : 1;
+  const handSize = Math.max(55, 110 - GAME.handDamage * 14);
+  const fade = GAME.handDamage >= 5 ? 0.35 : 1;
 
-  let hc;
-  if (GAME.handDamage >= 5) hc = '#2a0a0a';
-  else if (GAME.handDamage >= 4) hc = '#5a0000';
-  else if (GAME.handDamage >= 3) hc = '#7f0000';
-  else if (GAME.handDamage >= 2) hc = '#e74c3c';
-  else hc = '#2c3e50';
+  let hc, nailColor, fingerDamaged = -1;
+  
+  if (GAME.handDamage >= 5) { hc = '#3a1a1a'; nailColor = '#2a0a0a'; fingerDamaged = 4; }
+  else if (GAME.handDamage >= 4) { hc = '#5a0000'; nailColor = '#8b0000'; fingerDamaged = 3; }
+  else if (GAME.handDamage >= 3) { hc = '#7f0000'; nailColor = '#a03030'; fingerDamaged = 2; }
+  else if (GAME.handDamage === 2) { hc = '#e74c3c'; nailColor = '#c0392b'; fingerDamaged = 1; }
+  else if (GAME.handDamage === 1) { hc = '#f0c0a0'; nailColor = '#e74c3c'; }
+  else { hc = '#f0c0a0'; nailColor = '#fff'; }
 
   ctx.save();
   ctx.translate(fx, fy);
   ctx.globalAlpha = fade;
-  ctx.fillStyle = hc;
-  ctx.strokeStyle = '#34495e';
-  ctx.lineWidth = 2;
 
+  // Sombra
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
   ctx.beginPath();
-  ctx.ellipse(0, 0, hs * 0.5, hs * 0.35, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, handSize * 0.35, handSize * 0.55, handSize * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Muñeca
+  ctx.fillStyle = hc;
+  ctx.strokeStyle = '#c89a70';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-handSize * 0.35, handSize * 0.3);
+  ctx.lineTo(handSize * 0.35, handSize * 0.3);
+  ctx.lineTo(handSize * 0.25, handSize * 0.9);
+  ctx.lineTo(-handSize * 0.25, handSize * 0.9);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  const fc = Math.max(1, 5 - GAME.handDamage);
-  const fs = hs / (fc + 1);
-  const fw = hs * 0.07;
-  const fl = hs * 0.5;
+  // Palma
+  const palmW = handSize * 0.65, palmH = handSize * 0.55;
+  ctx.beginPath();
+  ctx.moveTo(-palmW * 0.5, handSize * 0.15);
+  ctx.lineTo(palmW * 0.5, handSize * 0.15);
+  ctx.bezierCurveTo(palmW * 0.7, handSize * 0.2, palmW * 0.7, -palmH * 0.3, palmW * 0.55, -palmH * 0.4);
+  ctx.bezierCurveTo(palmW * 0.3, -palmH * 0.6, -palmW * 0.3, -palmH * 0.6, -palmW * 0.55, -palmH * 0.4);
+  ctx.bezierCurveTo(-palmW * 0.7, -palmH * 0.3, -palmW * 0.7, handSize * 0.2, -palmW * 0.5, handSize * 0.15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 
-  for (let i = 0; i < fc; i++) {
-    const fingerX = -hs * 0.4 + i * fs;
+  // Líneas de palma
+  ctx.strokeStyle = 'rgba(160,100,70,0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-palmW * 0.3, handSize * 0.05);
+  ctx.lineTo(palmW * 0.3, handSize * 0.05);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, handSize * 0.15);
+  ctx.lineTo(0, -palmH * 0.35);
+  ctx.stroke();
+
+  // Dedo pulgar
+  const thumbX = -palmW * 0.4;
+  drawFingerHC(ctx, thumbX, -palmH * 0.1, handSize * 0.35, handSize * 0.12, hc, nailColor, GAME.handDamage >= 1 ? 1 : 0, GAME.handDamage === 1, true);
+
+  // Cuatro dedos principales
+  const fingerCount = Math.max(1, 5 - GAME.handDamage);
+  const fingerSpacing = palmW * 0.65 / (fingerCount + 1);
+  const fingerWidth = handSize * 0.09;
+  const fingerLength = handSize * 0.5;
+  const startX = -palmW * 0.35;
+
+  for (let i = 0; i < fingerCount; i++) {
+    const fx_pos = startX + i * fingerSpacing;
+    const dmg = fingerDamaged === i ? GAME.handDamage : (GAME.handDamage > i ? GAME.handDamage : 0);
+    drawFingerHC(ctx, fx_pos, -palmH * 0.35, fingerLength, fingerWidth, hc, nailColor, dmg, GAME.handDamage === i + 1, false);
+  }
+
+  // Partículas si daño máximo
+  if (GAME.handDamage >= 5) {
+    ctx.fillStyle = '#e74c3c';
+    const t = performance.now() / 1000;
+    for (let i = 0; i < 4; i++) {
+      const px = (Math.random() - 0.5) * handSize;
+      const py = handSize * 0.4 + Math.sin(t + i) * 3;
+      ctx.beginPath();
+      ctx.arc(px, py, 2 + Math.random() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+// Función auxiliar para dibujar un dedo con uña y articulaciones
+function drawFingerHC(ctx, x, y, length, width, skinColor, nailColor, damageLevel, nailMissing = false, isThumb = false) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  let fingerColor = skinColor;
+  if (damageLevel >= 5) fingerColor = '#3a1a1a';
+  else if (damageLevel >= 4) fingerColor = '#5a0000';
+  else if (damageLevel >= 3) fingerColor = '#7f0000';
+  else if (damageLevel >= 2) fingerColor = '#e74c3c';
+
+  ctx.fillStyle = fingerColor;
+  ctx.strokeStyle = '#c89a70';
+  ctx.lineWidth = 2;
+
+  const seg1 = length * 0.4;
+  const seg2 = length * 0.35;
+  const seg3 = length * 0.25;
+
+  // Sombra del dedo
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath();
+  ctx.moveTo(width * 0.2, seg1 + 3);
+  ctx.lineTo(width * 0.8, seg1 + seg2 + 3);
+  ctx.lineTo(width * 0.8, seg1 + seg2 + seg3 + 3);
+  ctx.lineTo(width * 0.2, seg1 + seg2 + seg3 + 3);
+  ctx.closePath();
+  ctx.fill();
+
+  // Segmento base
+  ctx.fillStyle = fingerColor;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(width, 0);
+  ctx.lineTo(width * 0.85, seg1);
+  ctx.lineTo(width * 0.15, seg1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Segmento medio
+  ctx.beginPath();
+  ctx.moveTo(width * 0.15, seg1);
+  ctx.lineTo(width * 0.85, seg1);
+  ctx.lineTo(width * 0.8, seg1 + seg2);
+  ctx.lineTo(width * 0.2, seg1 + seg2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Segmento punta
+  ctx.beginPath();
+  ctx.moveTo(width * 0.2, seg1 + seg2);
+  ctx.lineTo(width * 0.8, seg1 + seg2);
+  ctx.lineTo(width * 0.75, seg1 + seg2 + seg3 + 2);
+  ctx.lineTo(width * 0.25, seg1 + seg2 + seg3 + 2);
+  ctx.lineTo(width * 0.25, seg1 + seg2 + seg3 - 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Uña
+  const nailTop = seg1 + seg2 + seg3 + 2;
+  const nailW = width * 0.55;
+  const nailH = width * 0.35;
+
+  if (!nailMissing) {
+    const nailGrad = ctx.createLinearGradient(0, nailTop - nailH, 0, nailTop);
+    nailGrad.addColorStop(0, '#d1c4e9');
+    nailGrad.addColorStop(1, nailColor);
+    ctx.fillStyle = nailGrad;
     ctx.beginPath();
-    ctx.moveTo(fingerX, 0);
-    ctx.lineTo(fingerX, -fl);
-    ctx.lineTo(fingerX + fw * 0.6, -fl * 0.6);
-    ctx.lineTo(fingerX + fw, -fl * 0.3);
-    ctx.lineTo(fingerX + fw * 0.6, 0);
+    ctx.moveTo(width * 0.22, nailTop - nailH);
+    ctx.lineTo(width * 0.78, nailTop - nailH);
+    ctx.lineTo(width * 0.75, nailTop - 1);
+    ctx.lineTo(width * 0.25, nailTop - 1);
     ctx.closePath();
     ctx.fill();
 
-    if (GAME.handDamage === 0) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.moveTo(fingerX + fw * 0.2, -fl);
-      ctx.lineTo(fingerX + fw * 0.8, -fl);
-      ctx.lineTo(fingerX + fw / 2, -fl + 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = hc;
-    }
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
     ctx.beginPath();
-    ctx.moveTo(fingerX, 0);
-    ctx.lineTo(fingerX, -hs * 0.35);
-    ctx.stroke();
-  }
+    ctx.arc(width * 0.35, nailTop - nailH * 0.7, width * 0.12, 0, Math.PI * 2);
+    ctx.fill();
 
-  ctx.beginPath();
-  ctx.ellipse(0, hs * 0.25, hs * 0.4, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
+    ctx.strokeStyle = '#bdbdbd';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.22, nailTop - nailH);
+    ctx.lineTo(width * 0.78, nailTop - nailH);
+    ctx.lineTo(width * 0.75, nailTop - 1);
+    ctx.lineTo(width * 0.25, nailTop - 1);
+    ctx.closePath();
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#b71c1c';
+    ctx.beginPath();
+    ctx.moveTo(width * 0.22, nailTop - nailH);
+    ctx.lineTo(width * 0.78, nailTop - nailH);
+    ctx.lineTo(width * 0.75, nailTop);
+    ctx.lineTo(width * 0.25, nailTop);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#ff0000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.3, nailTop - nailH * 0.3);
+    ctx.lineTo(width * 0.7, nailTop - nailH * 0.3);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ff5252';
+    for (let s = 0; s < 3; s++) {
+      const sx = width * 0.35 + Math.random() * width * 0.3;
+      const sy = nailTop - nailH * 0.5 + Math.random() * nailH;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   ctx.restore();
 }
@@ -615,7 +772,7 @@ function startA() {
     const sy = GAME.handShaking ? GAME.off.y : 0;
 
     drawC(ctx, sx, sy);
-    drawHC(ctx, sx, sy);
+    drawHandCursor(ctx, sx, sy);
 
     if (GAME.particles.length > 0) {
       GAME.particles = GAME.particles.filter(p => {
