@@ -14,6 +14,8 @@
   --hand: #2c3e50;
   --particle: #f1c40f;
   --shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  --depth: 0;
+  --glow: 0;
 }
 
 /* Tema Hardcore - cambio brutal */
@@ -26,6 +28,107 @@
   --hand: #ff0000;
   --particle: #ff00ff;
   --shadow: 0 4px 20px rgba(255, 0, 0, 0.4);
+  --depth: 8;
+  --glow: 0.5;
+}
+
+/* --- Sombras y Depth Effects --- */
+.depth-1 { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15)); }
+.depth-2 { filter: drop-shadow(0 4px 8px rgba(0,0,0,0.2)); }
+.depth-3 { filter: drop-shadow(0 6px 12px rgba(0,0,0,0.25)); }
+.depth-4 { filter: drop-shadow(0 8px 16px rgba(0,0,0,0.3)); }
+.depth-5 { filter: drop-shadow(0 10px 20px rgba(0,0,0,0.35)); }
+
+.glow-soft { filter: glow(0.2s ease-in-out var(--glow)); }
+.glow-hard { filter: drop-shadow(0 0 8px rgba(255,100,255,0.5)); }
+
+/* --- HUD Superior --- */
+.hud {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  padding: 12px 20px;
+  background: rgba(255,255,255,0.9);
+  backdrop-filter: blur(8px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 100;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--shadow);
+}
+
+/* Sombra en HUD modo hardcore */
+[data-theme="hardcore"] .hud {
+  background: rgba(0,0,0,0.8);
+  border-bottom: 1px solid rgba(255,0,0,0.3);
+}
+
+/* --- Cards 3D Effects --- */
+.card-3d {
+  perspective: 1000px;
+  transform-style: preserve-3d;
+}
+
+.card-face {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  backface-visibility: hidden;
+}
+
+.card-back {
+  transform: rotateY(180deg);
+}
+
+/* --- Indicador de Tema --- */
+.theme-indicator {
+  position: fixed;
+  bottom: 20px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--fg);
+  background: rgba(255,255,255,0.2);
+  padding: 8px 16px;
+  border-radius: 20px;
+  z-index: 50;
+  border: 1px solid rgba(255,255,255,0.1);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+[data-theme="hardcore"] .theme-indicator {
+  background: rgba(0,0,0,0.5);
+  border-color: rgba(255,0,0,0.3);
+  color: #ff00ff;
+}
+
+/* --- Animaciones Auxiliares --- */
+@keyframes screen-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20%, 60% { transform: translate(-8px, -8px) scale(1.02); }
+  40%, 80% { transform: translate(8px, 8px) scale(0.98); }
+}
+
+@keyframes card-flip {
+  0% { transform: rotateY(0deg); }
+  50% { transform: rotateY(180deg); }
+  100% { transform: rotateY(360deg); }
+}
+
+@keyframes blood-splat {
+  0% { opacity: 1; transform: scale(1) translateY(0); }
+  50% { opacity: 0.7; transform: scale(1.3) translateY(4px); }
+  100% { opacity: 0; transform: scale(0.8) translateY(8px); }
+}
+
+.shake {
+  animation: screen-shake 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card-flip {
+  animation: card-flip 0.6s ease-out;
+}
+
+.blood-splat {
+  animation: blood-splat 0.8s ease-out forwards;
 }
 
 * {

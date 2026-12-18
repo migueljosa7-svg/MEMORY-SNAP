@@ -479,6 +479,9 @@ function drawFU(ctx, x, y, c, cs, expr, cw, ch) {
 function drawC(ctx, sx = 0, sy = 0) {
   const { l, cw, ch, g, ox, oy } = getGridMetrics();
 
+  // Depth offset for 3D effect based on row position
+  const depthOffset = (row) => -row * 2;
+
   GAME.cards.forEach((c, i) => {
     if (c.matched) return;
     const col = i % l.cols;
@@ -487,11 +490,37 @@ function drawC(ctx, sx = 0, sy = 0) {
     const y = oy + row * (ch + g) + sy;
     const expr = GAME.exp[c.expr || 'happy'];
     const cs = GAME.colors[(c.colorIdx ?? 0) % GAME.colors.length];
+    const depth = GAME.handDamage > 0 ? GAME.handDamage * 0.5 : 0;
+
+    // Add depth/press effect with shadow
+    const shadowOffset = depth || 3;
 
     if (c.faceUp) {
-      drawFU(ctx, x, y, c, cs, expr, cw, ch);
+      // 3D card face with shadow
+      ctx.save();
+      ctx.translate(x, y);
+      // Perspective transform for 2.5D effect
+      const perspective = 1000;
+      const scale = perspective / (perspective + depth);
+      ctx.scale(scale, scale);
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur = depth * 2 + 4;
+      ctx.shadowOffsetX = 3;
+      ctx.shadowOffsetY = shadowOffset;
+      drawFU(ctx, 0, 0, c, cs, expr, cw * scale, ch * scale);
+      ctx.restore();
     } else {
-      dCB(ctx, x, y, cs, cw, ch);
+      // Card back with subtle depth shadow
+      ctx.save();
+      ctx.translate(x + cw / 2, y + ch / 2);
+      if (depth) {
+        ctx.shadowColor = 'rgba(0,0,0,0.3)';
+        ctx.shadowBlur = depth * 2 + 2;
+        ctx.shadowOffsetX = 2;
+        ctx.shadowOffsetY = depth;
+      }
+      dCB(ctx, 0, 0, cs, cw, ch);
+      ctx.restore();
     }
   });
 }
