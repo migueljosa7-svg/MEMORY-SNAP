@@ -15,7 +15,14 @@ import {
   flipCard,
   updateCardsAnimation
 } from './cards.js';
-import { createHand, updateHandDamage, updateHandAnimation } from './hand.js';
+import {
+  createHand,
+  updateHandDamage,
+  updateHandAnimation,
+  getFingerWorldFocus,
+  triggerFingerTearAnim,
+  SEVER_ORDER
+} from './hand.js';
 import { spPart3D, updateParticlesAnimation } from './particles.js';
 
 let eventsBound = false;
@@ -89,12 +96,19 @@ function takeDamage() {
   updateHUD();
 
   const isFingerCut = GAME.handDamage > 5;
-  GAME.handShaking = true;
-  GAME.cameraShake = Math.max(GAME.cameraShake, isFingerCut ? 0.6 : 0.32);
-  GAME.cutFlashOpacity = Math.max(GAME.cutFlashOpacity, isFingerCut ? 0.42 : 0.18);
+  const fingerSeverIdx = isFingerCut ? SEVER_ORDER[Math.min(4, GAME.handDamage - 6)] : -1;
 
-  if (GAME.handGroup) {
-    spPart3D(isFingerCut ? 28 : 12, 'blood', GAME.handGroup.position);
+  GAME.handShaking = true;
+  GAME.cameraShake = Math.max(GAME.cameraShake, isFingerCut ? 0.65 : 0.32);
+  GAME.cutFlashOpacity = Math.max(GAME.cutFlashOpacity, isFingerCut ? 0.45 : 0.18);
+
+  if (isFingerCut && fingerSeverIdx !== -1) {
+    GAME.tearFocusPos.copy(getFingerWorldFocus(fingerSeverIdx));
+    GAME.tearZoomTimer = 0.85;
+    triggerFingerTearAnim(fingerSeverIdx);
+    spPart3D(34, 'blood', GAME.tearFocusPos);
+  } else if (GAME.handGroup) {
+    spPart3D(14, 'blood', GAME.handGroup.position);
   }
 
   playSound(isFingerCut ? 'sc' : 'dmg');
@@ -105,7 +119,7 @@ function takeDamage() {
   updateHandDamage();
 
   if (GAME.handDamage >= maxDmg) {
-    gameOver(false);
+    setTimeout(() => gameOver(false), 750);
   }
 }
 
@@ -146,6 +160,7 @@ function gameOver(won) {
 function restartGame() {
   GAME.isHardcore = false;
   GAME.cutFlashOpacity = 0;
+  GAME.tearZoomTimer = 0;
   document.body.setAttribute('data-theme', 'calm');
   const indicator = document.getElementById('theme-indicator');
   if (indicator) indicator.textContent = 'Tema: Calm';

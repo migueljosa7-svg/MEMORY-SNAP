@@ -9,6 +9,9 @@ const FLESH_CUT_RAW = 0xb5172e;
 const NAIL_COLOR = 0xfff3f0;
 const OUTLINE_INK = 0x1b1116;
 
+// Orden exacto: meñique (4), anular (3), pulgar (0), corazón (2), índice (1)
+export const SEVER_ORDER = [4, 3, 0, 2, 1];
+
 function attachOutline(mesh, geo, scale = 1.07) {
     const mat = new THREE.MeshBasicMaterial({
         color: OUTLINE_INK,
@@ -52,7 +55,6 @@ function createFingerOrganic(parent, name, length, rBase, rTip, offsetX, offsetY
         const rb = THREE.MathUtils.lerp(rBase, rTip, t0);
         const rt = THREE.MathUtils.lerp(rBase, rTip, t1);
 
-        // Articulación / nudillo redondeado
         const jointGeo = new THREE.SphereGeometry(rb * 0.96, 14, 14);
         jointGeo.scale(1.02, 0.88, 0.96);
         const jointMat = new THREE.MeshStandardMaterial({
@@ -67,7 +69,6 @@ function createFingerOrganic(parent, name, length, rBase, rTip, offsetX, offsetY
         group.add(joint);
         joints.push(joint);
 
-        // Falange de carne y hueso
         const seg = createPhalanxCapsule(rb, rt, segLen, FLESH_BASE);
         seg.position.set(0, cursorY + segLen * 0.5, 0);
         group.add(seg);
@@ -76,7 +77,6 @@ function createFingerOrganic(parent, name, length, rBase, rTip, offsetX, offsetY
         cursorY += segLen;
     }
 
-    // Uña anime/cartoon en la cara frontal de la última falange
     const nailGeo = new THREE.SphereGeometry(rTip * 0.72, 14, 12);
     nailGeo.scale(0.95, 1.15, 0.35);
     const nailMat = new THREE.MeshStandardMaterial({
@@ -88,9 +88,8 @@ function createFingerOrganic(parent, name, length, rBase, rTip, offsetX, offsetY
     nail.position.set(0, cursorY - rTip * 0.65, rTip * 0.78);
     group.add(nail);
 
-    // Herida / lecho ungueal o muñón cortado (visible al cortar uña o dedo)
-    const woundGeo = new THREE.SphereGeometry(rTip * 0.78, 12, 12);
-    woundGeo.scale(1.05, 0.55, 0.85);
+    const woundGeo = new THREE.SphereGeometry(rTip * 0.82, 12, 12);
+    woundGeo.scale(1.08, 0.58, 0.88);
     const woundMat = new THREE.MeshStandardMaterial({
         color: FLESH_CUT_RAW,
         emissive: 0x3b030c,
@@ -114,7 +113,8 @@ function createFingerOrganic(parent, name, length, rBase, rTip, offsetX, offsetY
         segments,
         joints,
         nail,
-        wound
+        wound,
+        tearAnim: 0
     };
 
     parent.add(group);
@@ -133,7 +133,6 @@ export function createHand() {
     GAME.handGroup.scale.set(0.82, 0.82, 0.82);
     GAME.scene.add(GAME.handGroup);
 
-    // Muñeca anatómica cartoon con antebrazo corto
     const wristGeo = new THREE.CylinderGeometry(0.32, 0.38, 0.82, 20);
     wristGeo.scale(1.12, 1, 0.76);
     const wristMat = new THREE.MeshStandardMaterial({
@@ -148,7 +147,6 @@ export function createHand() {
     attachOutline(GAME.wristMesh, wristGeo, 1.05);
     GAME.handGroup.add(GAME.wristMesh);
 
-    // Palma esculpida orgánica
     const palmGeo = new THREE.SphereGeometry(0.56, 24, 20);
     palmGeo.scale(0.95, 0.98, 0.42);
     const palmMat = new THREE.MeshStandardMaterial({
@@ -163,11 +161,11 @@ export function createHand() {
     attachOutline(GAME.palmMesh, palmGeo, 1.05);
     GAME.handGroup.add(GAME.palmMesh);
 
-    // Pulgar (índice 0)
+    // Índice 0: pulgar
     GAME.thumbMesh = createFingerOrganic(GAME.handGroup, 'thumb', 0.64, 0.125, 0.102, -0.46, -0.14, true);
     GAME.fingerMeshes.push(GAME.thumbMesh);
 
-    // 4 dedos (índice, corazón, anular, meñique)
+    // Índices 1..4: índice, corazón, anular, meñique
     const specs = [
         { x: -0.32, y: 0.35, len: 0.78, r0: 0.112, r1: 0.092 },
         { x: -0.11, y: 0.40, len: 0.88, r0: 0.116, r1: 0.095 },
@@ -181,33 +179,46 @@ export function createHand() {
     });
 }
 
-// Daño progresivo real:
-// dmg 1..2 -> arranca/corta uñas dejando herida en la yema
-// dmg 3..4 -> corta dedos dejando falange corta con muñón ensangrentado
-// dmg >= 5 -> corta todos los dedos a muñón corto y oscurece palma/muñeca por impacto
+export function getFingerWorldFocus(fingerIndex) {
+    const finger = GAME.fingerMeshes[fingerIndex];
+    if (!finger || !GAME.handGroup) {
+        return GAME.handGroup ? GAME.handGroup.position.clone() : new THREE.Vector3(0, -1.0, 1.85);
+    }
+    const worldPos = new THREE.Vector3();
+    finger.getWorldPosition(worldPos);
+    return worldPos;
+}
+
+export function triggerFingerTearAnim(fingerIndex) {
+    const finger = GAME.fingerMeshes[fingerIndex];
+    if (finger && finger.userData) {
+        finger.userData.tearAnim = 0.75;
+    }
+}
+
 export function updateHandDamage() {
-    const dmg = GAME.handDamage;
-    const total = GAME.fingerMeshes.length;
+    const dmg = Math.max(0, Math.min(10, GAME.handDamage));
+    const nailsCutCount = Math.min(5, dmg);
+    const fingersCutCount = Math.max(0, Math.min(5, dmg - 5));
 
     if (GAME.wristMesh && GAME.wristMesh.material) {
-        GAME.wristMesh.material.color.setHex(dmg >= 5 ? FLESH_BRUISE : FLESH_SHADE);
+        GAME.wristMesh.material.color.setHex(dmg >= 10 ? FLESH_BRUISE : FLESH_SHADE);
     }
     if (GAME.palmMesh && GAME.palmMesh.material) {
-        GAME.palmMesh.material.color.setHex(dmg >= 5 ? FLESH_BRUISE : FLESH_BASE);
+        GAME.palmMesh.material.color.setHex(dmg >= 10 ? FLESH_BRUISE : FLESH_BASE);
     }
-
-    const cutOrder = [4, 3, 0, 2, 1];
-    const fingersToSever = dmg >= 3 ? (dmg >= 5 ? total : dmg - 2) : 0;
 
     GAME.fingerMeshes.forEach((fingerGroup, idx) => {
         if (!fingerGroup || !fingerGroup.userData) return;
         const { nail, wound, segments, joints } = fingerGroup.userData;
+        const rank = SEVER_ORDER.indexOf(idx);
 
         fingerGroup.visible = true;
         fingerGroup.scale.set(1, 1, 1);
 
         segments.forEach((seg) => {
             seg.visible = true;
+            seg.scale.set(1, 1, 1);
             seg.material.color.setHex(FLESH_BASE);
         });
         joints.forEach((j) => {
@@ -223,32 +234,24 @@ export function updateHandDamage() {
             wound.scale.set(1.05, 0.55, 0.85);
         }
 
-        // Fase de corte de uñas (dmg >= 1)
-        if (dmg >= 1) {
-            const nailsCut = Math.min(total, dmg);
-            if (idx >= total - nailsCut) {
-                if (nail) nail.visible = false;
-                if (wound) {
-                    wound.visible = true;
-                    const lastSeg = segments[segments.length - 1];
-                    if (lastSeg) {
-                        wound.position.set(0, lastSeg.position.y + 0.06, 0.05);
-                    }
-                }
+        // 1 uña cortada por cada fallo del 1 al 5
+        if (rank !== -1 && rank < nailsCutCount) {
+            if (nail) nail.visible = false;
+            if (wound && segments[segments.length - 1]) {
+                wound.visible = true;
+                wound.position.set(0, segments[segments.length - 1].position.y + 0.06, 0.05);
             }
         }
 
-        // Fase de corte de dedos (dmg >= 3)
-        const severRank = cutOrder.indexOf(idx);
-        if (severRank !== -1 && severRank < fingersToSever) {
-            const isDeepSever = dmg >= 5;
+        // 1 dedo cortado por cada fallo del 6 al 10
+        if (rank !== -1 && rank < fingersCutCount) {
             if (nail) nail.visible = false;
 
             segments.forEach((seg, sIdx) => {
                 if (sIdx === 0) {
                     seg.visible = true;
-                    seg.scale.set(1, isDeepSever ? 0.55 : 0.8, 1);
-                    seg.material.color.setHex(isDeepSever ? FLESH_BRUISE : FLESH_KNUCKLE);
+                    seg.scale.set(1, 0.52, 1);
+                    seg.material.color.setHex(FLESH_BRUISE);
                 } else {
                     seg.visible = false;
                 }
@@ -260,8 +263,8 @@ export function updateHandDamage() {
 
             if (wound && segments[0]) {
                 wound.visible = true;
-                wound.scale.set(1.25, 0.75, 1.15);
-                wound.position.set(0, segments[0].position.y + (isDeepSever ? 0.08 : 0.14), 0.02);
+                wound.scale.set(1.3, 0.78, 1.2);
+                wound.position.set(0, segments[0].position.y + 0.07, 0.02);
             }
         }
     });
@@ -291,10 +294,21 @@ export function updateHandAnimation(dt, elapsed) {
     GAME.handGroup.rotation.x += (-0.28 - pokeBoost * 0.35 - GAME.handGroup.rotation.x) * follow;
 
     GAME.fingerMeshes.forEach((finger, idx) => {
-        if (!finger || !finger.visible) return;
-        const baseZ = finger.userData && finger.userData.baseRotZ ? finger.userData.baseRotZ : 0;
+        if (!finger || !finger.visible || !finger.userData) return;
+        const baseZ = finger.userData.baseRotZ || 0;
         const wave = Math.sin(elapsed * 4.5 + idx * 0.7) * 0.06;
         const flex = idx === 1 && GAME.handPokeTimer > 0 ? -0.35 : 0;
-        finger.rotation.z = baseZ + wave + flex;
+
+        let tearTwist = 0;
+        let tearStretch = 1;
+        if (finger.userData.tearAnim > 0) {
+            finger.userData.tearAnim = Math.max(0, finger.userData.tearAnim - dt);
+            const p = finger.userData.tearAnim / 0.75;
+            tearTwist = Math.sin(elapsed * 38) * 0.35 * p;
+            tearStretch = 1 + Math.sin(p * Math.PI) * 0.22;
+        }
+
+        finger.rotation.z = baseZ + wave + flex + tearTwist;
+        finger.scale.x = tearStretch;
     });
 }

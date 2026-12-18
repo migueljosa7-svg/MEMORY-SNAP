@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GAME, TABLE_SURFACE_Y, getCanvasSize } from './state.js';
 
+const lookTarget = new THREE.Vector3(0, -0.35, 0);
+
 export function createStagePBR() {
     if (!GAME.scene) return;
     if (GAME.stageGroup) {
@@ -125,7 +127,8 @@ export function initThree(onRestore) {
     GAME.scene = new THREE.Scene();
     GAME.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
     GAME.camera.position.set(0, 2.3, 9.8);
-    GAME.camera.lookAt(0, -0.35, 0);
+    lookTarget.set(0, -0.35, 0);
+    GAME.camera.lookAt(lookTarget);
 
     if (!GAME.renderer) {
         GAME.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -180,23 +183,42 @@ export function updateCameraAndFlash(dt, elapsed) {
     let shakeX = 0;
     let shakeY = 0;
     if (GAME.cameraShake > 0) {
-        GAME.cameraShake = Math.max(0, GAME.cameraShake - dt * 1.6);
+        GAME.cameraShake = Math.max(0, GAME.cameraShake - dt * 1.4);
         shakeX = (Math.random() - 0.5) * GAME.cameraShake;
         shakeY = (Math.random() - 0.5) * GAME.cameraShake;
     }
 
-    const desiredX = px * 0.65 + shakeX;
-    const desiredY = (GAME.isHardcore ? 2.75 : 2.3) + py * 0.4 + Math.cos(elapsed * 1.4) * 0.04 + shakeY;
-    const desiredZ = GAME.isHardcore ? 9.1 : 9.8;
+    let desiredX = px * 0.65 + shakeX;
+    let desiredY = (GAME.isHardcore ? 2.75 : 2.3) + py * 0.4 + Math.cos(elapsed * 1.4) * 0.04 + shakeY;
+    let desiredZ = GAME.isHardcore ? 9.1 : 9.8;
+    let desiredLookX = 0;
+    let desiredLookY = -0.35;
+    let desiredLookZ = 0;
 
-    const camLerp = Math.min(1, dt * 6);
+    if (GAME.tearZoomTimer > 0) {
+        GAME.tearZoomTimer = Math.max(0, GAME.tearZoomTimer - dt);
+        const zoomCurve = Math.sin((GAME.tearZoomTimer / 0.85) * Math.PI);
+        const focus = GAME.tearFocusPos || new THREE.Vector3(0, -1.0, 1.85);
+        desiredX = focus.x * 0.65 + shakeX * 1.25;
+        desiredY = focus.y + 0.55 + shakeY * 1.25;
+        desiredZ = THREE.MathUtils.lerp(9.8, 4.9, zoomCurve);
+        desiredLookX = THREE.MathUtils.lerp(0, focus.x * 0.7, zoomCurve);
+        desiredLookY = THREE.MathUtils.lerp(-0.35, focus.y + 0.15, zoomCurve);
+        desiredLookZ = THREE.MathUtils.lerp(0, focus.z * 0.5, zoomCurve);
+    }
+
+    const camLerp = Math.min(1, dt * 8.5);
     GAME.camera.position.x += (desiredX - GAME.camera.position.x) * camLerp;
     GAME.camera.position.y += (desiredY - GAME.camera.position.y) * camLerp;
     GAME.camera.position.z += (desiredZ - GAME.camera.position.z) * camLerp;
-    GAME.camera.lookAt(0, -0.35, 0);
+
+    lookTarget.x += (desiredLookX - lookTarget.x) * camLerp;
+    lookTarget.y += (desiredLookY - lookTarget.y) * camLerp;
+    lookTarget.z += (desiredLookZ - lookTarget.z) * camLerp;
+    GAME.camera.lookAt(lookTarget);
 
     if (GAME.cutFlashMesh && GAME.cutFlashMesh.material) {
-        GAME.cutFlashOpacity = Math.max(0, GAME.cutFlashOpacity - dt * 1.8);
+        GAME.cutFlashOpacity = Math.max(0, GAME.cutFlashOpacity - dt * 1.6);
         GAME.cutFlashMesh.material.opacity = GAME.cutFlashOpacity;
     }
 
