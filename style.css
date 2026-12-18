@@ -228,6 +228,8 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
+  padding: 10px;
+  box-sizing: border-box;
 }
 
 canvas {
@@ -235,6 +237,21 @@ canvas {
   background: var(--bg);
   display: block;
   cursor: crosshair;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  box-sizing: border-box;
+}
+
+canvas::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border: inherit;
+  pointer-events: none;
 }
 
 [data-theme="hardcore"] canvas {

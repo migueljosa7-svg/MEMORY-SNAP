@@ -69,38 +69,38 @@ function getPE(e) {
 
 function getGridMetrics() {
   const l = getActiveLevel();
-  const aw = GAME.canvas.width - 40;
-  const ah = GAME.canvas.height - 80;
-  
-  // Usar Math.min para que las cartas quepan tanto ancho como alto
-  // Esto evita que se corten en niveles con muchas filas/columnas
-  const maxCardSize = Math.min(aw / l.cols, ah / l.rows) * 0.85;
-  const cw = maxCardSize;
-  const ch = maxCardSize;
-  
-  // Gap calculado en proporción al tamaño de la carta
-  const g = Math.max(3, Math.min(
-    (aw - cw * l.cols) / (l.cols + 1),
-    (ah - ch * l.rows) / (l.rows + 1)
-  ));
-  
-  // Centro del tablero
-  const ox = (GAME.canvas.width - cw * l.cols - g * (l.cols + 1)) / 2;
-  const oy = (GAME.canvas.height - ch * l.rows - g * (l.rows + 1)) / 2;
-  
-  return { l, cw, ch, g, ox, oy };
+  const marginX = 20;
+  const marginY = 20;
+  const gap = 8;
+  const aw = GAME.canvas.width - marginX * 2;
+  const ah = GAME.canvas.height - marginY * 2;
+
+  const cw = Math.floor(aw / l.cols - gap);
+  const ch = Math.floor(ah / l.rows - gap);
+  const cardSize = Math.min(cw, ch);
+
+  const totalGridWidth = cardSize * l.cols + gap * (l.cols + 1);
+  const totalGridHeight = cardSize * l.rows + gap * (l.rows + 1);
+  const startX = marginX + (aw - totalGridWidth) / 2;
+  const startY = marginY + (ah - totalGridHeight) / 2;
+  return { l, cardSize, gap, startX, startY };
+
+
+
+
 }
+
 
 function getCardRect(c) {
   const idx = GAME.cards.indexOf(c);
-  const { l, cw, ch, g, ox, oy } = getGridMetrics();
+  const { l, cardSize, gap, startX, startY } = getGridMetrics();
   const col = idx % l.cols;
   const row = Math.floor(idx / l.cols);
   return {
-    x: ox + col * (cw + g),
-    y: oy + row * (ch + g),
-    w: cw,
-    h: ch
+    x: startX + col * (cardSize + gap),
+    y: startY + row * (cardSize + gap),
+    w: cardSize,
+    h: cardSize
   };
 }
 
@@ -483,50 +483,22 @@ function drawFU(ctx, x, y, c, cs, expr, cw, ch) {
 }
 
 function drawC(ctx, sx = 0, sy = 0) {
-  const { l, cw, ch, g, ox, oy } = getGridMetrics();
-
-  // Depth offset for 3D effect based on row position
-  const depthOffset = (row) => -row * 2;
+  const { l, cardSize, gap, startX, startY } = getGridMetrics();
 
   GAME.cards.forEach((c, i) => {
     if (c.matched) return;
     const col = i % l.cols;
     const row = Math.floor(i / l.cols);
-    const x = ox + col * (cw + g) + sx;
-    const y = oy + row * (ch + g) + sy;
+    const x = startX + col * (cardSize + gap) + sx;
+    const y = startY + row * (cardSize + gap) + sy;
     const expr = GAME.exp[c.expr || 'happy'];
     const cs = GAME.colors[(c.colorIdx ?? 0) % GAME.colors.length];
     const depth = GAME.handDamage > 0 ? GAME.handDamage * 0.5 : 0;
 
-    // Add depth/press effect with shadow
-    const shadowOffset = depth || 3;
-
     if (c.faceUp) {
-      // 3D card face with shadow
-      ctx.save();
-      ctx.translate(x, y);
-      // Perspective transform for 2.5D effect
-      const perspective = 1000;
-      const scale = perspective / (perspective + depth);
-      ctx.scale(scale, scale);
-      ctx.shadowColor = 'rgba(0,0,0,0.4)';
-      ctx.shadowBlur = depth * 2 + 4;
-      ctx.shadowOffsetX = 3;
-      ctx.shadowOffsetY = shadowOffset;
-      drawFU(ctx, 0, 0, c, cs, expr, cw * scale, ch * scale);
-      ctx.restore();
+      drawFU(ctx, x, y, c, cs, expr, cardSize, cardSize);
     } else {
-      // Card back with subtle depth shadow
-      ctx.save();
-      ctx.translate(x + cw / 2, y + ch / 2);
-      if (depth) {
-        ctx.shadowColor = 'rgba(0,0,0,0.3)';
-        ctx.shadowBlur = depth * 2 + 2;
-        ctx.shadowOffsetX = 2;
-        ctx.shadowOffsetY = depth;
-      }
-      dCB(ctx, 0, 0, cs, cw, ch);
-      ctx.restore();
+      dCB(ctx, x, y, cs, cardSize, cardSize);
     }
   });
 }
@@ -546,7 +518,7 @@ function drawHandCursor(ctx, sx = 0, sy = 0) {
   const fade = GAME.handDamage >= 5 ? 0.35 : 1;
 
   let hc, nailColor, fingerDamaged = -1;
-  
+
   if (GAME.handDamage >= 5) { hc = '#3a1a1a'; nailColor = '#2a0a0a'; fingerDamaged = 4; }
   else if (GAME.handDamage >= 4) { hc = '#5a0000'; nailColor = '#8b0000'; fingerDamaged = 3; }
   else if (GAME.handDamage >= 3) { hc = '#7f0000'; nailColor = '#a03030'; fingerDamaged = 2; }
