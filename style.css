@@ -1,310 +1,147 @@
-/*
- * style.css - MEMORY SNAP
- * Temas: calm (clásico y amable) / hardcore (oscuro/rojo/neón)
- * Sin build steps, HTML5 Canvas + CSS + JS puro
-*/
-
-/* --- Variables y Tema Base --- */
 :root {
-  --bg: #f5f0e8;
-  --fg: #2c3e50;
-  --accent: #e74c3c;
-  --card: #ecf0f1;
-  --card-back: #3498db;
-  --hand: #2c3e50;
-  --particle: #f1c40f;
-  --shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  --depth: 0;
-  --glow: 0;
+  --bg-page: #efe9de;
+  --panel-bg: rgba(255, 252, 246, 0.88);
+  --text-main: #1d262b;
+  --text-muted: #55626b;
+  --border-color: #243442;
+  --accent-cut: #d62828;
+  --accent-sound: #2a9d8f;
 }
 
-/* Tema Hardcore - cambio brutal */
-[data-theme="hardcore"] {
-  --bg: #0a0a0f;
-  --fg: #ff0000;
-  --accent: #ff00ff;
-  --card: #1a1a24;
-  --card-back: #ff0000;
-  --hand: #ff0000;
-  --particle: #ff00ff;
-  --shadow: 0 4px 20px rgba(255, 0, 0, 0.4);
-  --depth: 8;
-  --glow: 0.5;
-}
-
-/* --- Sombras y Depth Effects --- */
-.depth-1 { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15)); }
-.depth-2 { filter: drop-shadow(0 4px 8px rgba(0,0,0,0.2)); }
-.depth-3 { filter: drop-shadow(0 6px 12px rgba(0,0,0,0.25)); }
-.depth-4 { filter: drop-shadow(0 8px 16px rgba(0,0,0,0.3)); }
-.depth-5 { filter: drop-shadow(0 10px 20px rgba(0,0,0,0.35)); }
-
-.glow-soft { filter: glow(0.2s ease-in-out var(--glow)); }
-.glow-hard { filter: drop-shadow(0 0 8px rgba(255,100,255,0.5)); }
-
-/* --- HUD Superior --- */
-.hud {
-  position: fixed;
-  top: 0; left: 0; right: 0;
-  padding: 12px 20px;
-  background: rgba(255,255,255,0.9);
-  backdrop-filter: blur(8px);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  z-index: 100;
-  flex-wrap: wrap;
-  gap: 12px;
-  border-bottom: 1px solid var(--shadow);
-}
-
-/* Sombra en HUD modo hardcore */
-[data-theme="hardcore"] .hud {
-  background: rgba(0,0,0,0.8);
-  border-bottom: 1px solid rgba(255,0,0,0.3);
-}
-
-/* --- Cards 3D Effects --- */
-.card-3d {
-  perspective: 1000px;
-  transform-style: preserve-3d;
-}
-
-.card-face {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  backface-visibility: hidden;
-}
-
-.card-back {
-  transform: rotateY(180deg);
-}
-
-/* --- Indicador de Tema --- */
-.theme-indicator {
-  position: fixed;
-  bottom: 20px; left: 50%;
-  transform: translateX(-50%);
-  font-size: 12px;
-  color: var(--fg);
-  background: rgba(255,255,255,0.2);
-  padding: 8px 16px;
-  border-radius: 20px;
-  z-index: 50;
-  border: 1px solid rgba(255,255,255,0.1);
-  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
-}
-
-[data-theme="hardcore"] .theme-indicator {
-  background: rgba(0,0,0,0.5);
-  border-color: rgba(255,0,0,0.3);
-  color: #ff00ff;
-}
-
-/* --- Animaciones Auxiliares --- */
-@keyframes screen-shake {
-  0%, 100% { transform: translate(0, 0); }
-  20%, 60% { transform: translate(-8px, -8px) scale(1.02); }
-  40%, 80% { transform: translate(8px, 8px) scale(0.98); }
-}
-
-@keyframes card-flip {
-  0% { transform: rotateY(0deg); }
-  50% { transform: rotateY(180deg); }
-  100% { transform: rotateY(360deg); }
-}
-
-@keyframes blood-splat {
-  0% { opacity: 1; transform: scale(1) translateY(0); }
-  50% { opacity: 0.7; transform: scale(1.3) translateY(4px); }
-  100% { opacity: 0; transform: scale(0.8) translateY(8px); }
-}
-
-.shake {
-  animation: screen-shake 1.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.card-flip {
-  animation: card-flip 0.6s ease-out;
-}
-
-.blood-splat {
-  animation: blood-splat 0.8s ease-out forwards;
+body[data-theme="hardcore"] {
+  --bg-page: #090308;
+  --panel-bg: rgba(24, 5, 16, 0.9);
+  --text-main: #ffe6f2;
+  --text-muted: #ff7eb6;
+  --border-color: #ff0055;
+  --accent-cut: #ff004c;
+  --accent-sound: #ff1e7a;
 }
 
 * {
+  box-sizing: border-box;
   margin: 0;
   padding: 0;
-  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-page);
+  color: var(--text-main);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: background-color 0.35s ease, color 0.35s ease;
 }
 
 body {
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  background: var(--bg);
-  color: var(--fg);
-  overflow-x: hidden;
-  touch-action: manipulation;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-/* --- HUD Superior --- */
-.hud {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  padding: 12px 20px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(8px);
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+}
+
+.hud {
+  display: flex;
   align-items: center;
-  z-index: 100;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 12px;
-}
-
-[data-theme="hardcore"] .hud {
-  background: rgba(0, 0, 0, 0.8);
+  padding: 10px 18px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border-color);
   backdrop-filter: blur(8px);
+  z-index: 10;
 }
 
-.hud>* {
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.stat span {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.stat strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.hud-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .btn {
-  padding: 6px 12px;
-  font-size: 13px;
-  font-weight: 600;
   border: none;
   border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #ffffff;
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition: transform 0.12s ease, filter 0.2s ease;
 }
 
 .btn:hover {
-  opacity: 0.9;
+  filter: brightness(1.08);
 }
 
-.btn-primary {
-  background: var(--accent);
-  color: white;
+.btn:active {
+  transform: scale(0.96);
+}
+
+.btn-cut {
+  background: var(--accent-cut);
+  box-shadow: 0 0 14px rgba(255, 0, 76, 0.35);
 }
 
 .btn-secondary {
-  background: #95a5a6;
-  color: white;
+  background: #495a67;
 }
 
-.btn-success {
-  background: #27ae60;
-  color: white;
+.btn-sound {
+  background: var(--accent-sound);
 }
 
-/* --- Estadísticas --- */
-.stats {
-  display: flex;
-  gap: 24px;
-  align-items: center;
+.stage-wrapper {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.stat-box {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
 }
 
-/* --- Canvas Wrapper --- */
-.canvas-wrapper {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+.hud-footer {
   display: flex;
   justify-content: center;
-  align-items: center;
-  padding: 10px;
-  box-sizing: border-box;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: var(--panel-bg);
+  border-top: 1px solid var(--border-color);
+  z-index: 10;
 }
 
-canvas {
-  border: 4px solid var(--fg);
-  background: var(--bg);
-  display: block;
-  cursor: crosshair;
-  margin: auto;
-  max-width: 100%;
-  max-height: 100%;
-  box-sizing: border-box;
-}
-
-canvas::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border: inherit;
-  pointer-events: none;
-}
-
-[data-theme="hardcore"] canvas {
-  box-shadow: 0 0 40px rgba(255, 0, 0, 0.6);
-}
-
-/* --- Indicador de Tema --- */
-.theme-indicator {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 12px;
-  color: var(--fg);
-  background: rgba(255, 255, 255, 0.2);
-  padding: 8px 16px;
-  border-radius: 20px;
-  z-index: 50;
-}
-
-[data-theme="hardcore"] .theme-indicator {
-  background: rgba(0, 0, 0, 0.5);
-}
-
-/* --- Animaciones Auxiliares --- */
-@keyframes screen-shake {
-
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-
-  20%,
-  60% {
-    transform: translate(-10px, -10px);
-  }
-
-  40%,
-  80% {
-    transform: translate(10px, 10px);
-  }
-}
-
-@keyframes fade-out {
-  from {
-    opacity: 1;
-  }
-
-  to {
-    opacity: 0;
-  }
-}
-
-.shake {
-  animation: screen-shake 1.4s ease-out;
+body[data-theme="hardcore"] .hud {
+  box-shadow: 0 0 24px rgba(255, 0, 85, 0.25);
 }
