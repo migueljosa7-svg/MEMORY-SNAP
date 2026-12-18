@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GAME, getActiveLevel, playSound, updateHUD } from './state.js';
 
-// Dorso y marco 100% uniformes para no revelar colores ni parejas antes de girar
 const NEUTRAL_BACK_COLOR = 0x252c36;
 const NEUTRAL_FRAME_COLOR = 0x3f4956;
 
@@ -68,7 +67,6 @@ export function createCardMesh(card, index) {
     const height = 1.62;
     const group = new THREE.Group();
 
-    // Cara frontal (solo visible al girar)
     const faceGeo = new THREE.BoxGeometry(width, height, 0.08);
     const faceMat = new THREE.MeshStandardMaterial({
         color: palette.bg,
@@ -84,7 +82,6 @@ export function createCardMesh(card, index) {
     const symMesh = createSymbolMesh(card.type, palette.accent);
     group.add(symMesh);
 
-    // Canto/marco neutro uniforme en todas las cartas
     const frameGeo = new THREE.BoxGeometry(width + 0.05, height + 0.05, 0.05);
     const frameMat = new THREE.MeshStandardMaterial({
         color: NEUTRAL_FRAME_COLOR,
@@ -95,7 +92,6 @@ export function createCardMesh(card, index) {
     frameMesh.position.z = -0.01;
     group.add(frameMesh);
 
-    // Dorso neutro uniforme (sin color de pareja)
     const backGeo = new THREE.BoxGeometry(width, height, 0.04);
     const backMat = new THREE.MeshStandardMaterial({
         color: NEUTRAL_BACK_COLOR,

@@ -19,7 +19,7 @@ function createFingerCartoon(parent, name, skinColor, length, radiusTop, radiusB
     for (let i = 0; i < segCount; i++) {
         const r0 = radiusBottom * (1 - i * 0.12);
         const r1 = radiusTop * (1 - i * 0.12);
-        const segGeo = new THREE.CylinderGeometry(r1, r0, segLen * 0.88, 14);
+        const segGeo = new THREE.CylinderGeometry(r1, r0, segLen * 0.88, 16);
         const segMat = new THREE.MeshStandardMaterial({
             color: skinColor,
             roughness: 0.42,
@@ -33,7 +33,6 @@ function createFingerCartoon(parent, name, skinColor, length, radiusTop, radiusB
         group.add(seg);
         group.userData.segments.push(seg);
 
-        // Nudillo / articulación redondeada estilo cartoon humano
         const jointGeo = new THREE.SphereGeometry(r0 * 1.04, 14, 14);
         const jointMat = new THREE.MeshStandardMaterial({
             color: 0xd9b392,
@@ -47,9 +46,8 @@ function createFingerCartoon(parent, name, skinColor, length, radiusTop, radiusB
         group.add(joint);
         group.userData.joints.push(joint);
 
-        // Uña y herida de corte de uña en la punta
         if (i === segCount - 1) {
-            const nailGeo = new THREE.CylinderGeometry(r1 * 0.72, r1 * 0.65, 0.09, 12, 1, false, -Math.PI * 0.35, Math.PI * 0.7);
+            const nailGeo = new THREE.CylinderGeometry(r1 * 0.72, r1 * 0.65, 0.09, 14, 1, false, -Math.PI * 0.35, Math.PI * 0.7);
             nailGeo.rotateY(Math.PI / 2);
             const nailMat = new THREE.MeshStandardMaterial({
                 color: 0xfff5f5,
@@ -62,7 +60,7 @@ function createFingerCartoon(parent, name, skinColor, length, radiusTop, radiusB
             group.add(nail);
             group.userData.nail = nail;
 
-            const woundGeo = new THREE.SphereGeometry(r1 * 0.68, 10, 10);
+            const woundGeo = new THREE.SphereGeometry(r1 * 0.68, 12, 12);
             const woundMat = new THREE.MeshStandardMaterial({
                 color: 0xb80f24,
                 roughness: 0.3,
@@ -98,7 +96,6 @@ export function createHand() {
 
     const skinColor = 0xe8c3a3;
 
-    // Muñeca orgánica
     const wristGeo = new THREE.CylinderGeometry(0.34, 0.39, 0.78, 16);
     wristGeo.scale(1.15, 1, 0.72);
     const wristMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.45, metalness: 0.06 });
@@ -108,7 +105,6 @@ export function createHand() {
     GAME.wristMesh.position.set(0, -0.78, 0);
     GAME.handGroup.add(GAME.wristMesh);
 
-    // Palma redondeada cartoon
     const palmGeo = new THREE.SphereGeometry(0.54, 20, 18);
     palmGeo.scale(0.92, 0.96, 0.36);
     const palmMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.45, metalness: 0.06 });
@@ -118,16 +114,14 @@ export function createHand() {
     GAME.palmMesh.position.set(0, -0.02, 0);
     GAME.handGroup.add(GAME.palmMesh);
 
-    // Pulgar (índice 0 en fingerMeshes)
     GAME.thumbMesh = createFingerCartoon(GAME.handGroup, 'thumb', skinColor, 0.62, 0.115, 0.095, -0.46, -0.14, true);
     GAME.fingerMeshes.push(GAME.thumbMesh);
 
-    // 4 dedos principales (índices 1..4) con alturas naturales
     const fingerSpecs = [
-        { x: -0.32, y: 0.36, len: 0.78, r: 0.102 }, // índice
-        { x: -0.11, y: 0.41, len: 0.88, r: 0.106 }, // corazón
-        { x: 0.10, y: 0.38, len: 0.81, r: 0.10 },  // anular
-        { x: 0.30, y: 0.31, len: 0.64, r: 0.088 }   // meñique
+        { x: -0.32, y: 0.36, len: 0.78, r: 0.102 },
+        { x: -0.11, y: 0.41, len: 0.88, r: 0.106 },
+        { x: 0.10, y: 0.38, len: 0.81, r: 0.10 },
+        { x: 0.30, y: 0.31, len: 0.64, r: 0.088 }
     ];
 
     fingerSpecs.forEach((spec, i) => {
@@ -146,10 +140,6 @@ export function createHand() {
     });
 }
 
-// Progresión real:
-// dmg 1..2 -> corta/arranca uñas (muestra herida en punta)
-// dmg 3..4 -> corta dedos/falanges de derecha a izquierda (deja muñón corto)
-// dmg >= 5 -> corta todos los dedos y deja muñón severo
 export function updateHandDamage() {
     const dmg = GAME.handDamage;
     const skinBase = 0xe8c3a3;
@@ -167,7 +157,6 @@ export function updateHandDamage() {
         if (!fingerGroup || !fingerGroup.userData) return;
         const { nail, wound, segments, joints } = fingerGroup.userData;
 
-        // Resetear estado antes de aplicar daño acumulado
         fingerGroup.visible = true;
         fingerGroup.scale.set(1, 1, 1);
         if (nail) {
@@ -188,7 +177,6 @@ export function updateHandDamage() {
         });
 
         if (dmg >= 1) {
-            // Cortar/arrancar uñas progresivamente
             const nailsCutCount = Math.min(totalFingers, dmg);
             if (idx >= totalFingers - nailsCutCount) {
                 if (nail) nail.visible = false;
@@ -197,14 +185,12 @@ export function updateHandDamage() {
         }
 
         if (dmg >= 3) {
-            // Cortar dedos/falanges desde los exteriores/meñique hacia dentro
             const cutOrder = [4, 3, 0, 2, 1];
             const fingersToSever = dmg >= 5 ? totalFingers : dmg - 2;
             const severRank = cutOrder.indexOf(idx);
 
             if (severRank !== -1 && severRank < fingersToSever) {
                 if (dmg >= 5) {
-                    // Corte profundo: deja solo un pequeño muñón
                     fingerGroup.scale.set(1, 0.25, 1);
                     if (nail) nail.visible = false;
                     if (wound) wound.visible = true;
@@ -216,7 +202,6 @@ export function updateHandDamage() {
                         if (jIdx > 0) j.visible = false;
                     });
                 } else {
-                    // Recorta el dedo a un muñón con herida en el corte
                     fingerGroup.scale.set(1, 0.45, 1);
                     if (nail) nail.visible = false;
                     if (wound) {

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GAME, TABLE_SURFACE_Y } from './state.js';
 
-// Geometrías compartidas para evitar crear/destruir geometrías en cada ráfaga
 const SHARED_PARTICLE_GEO = new THREE.OctahedronGeometry(0.1, 0);
 const HC_COLORS = [0xff0055, 0xff4d94, 0xc90a28];
 const CALM_COLORS = [0xf1c40f, 0x2ecc71, 0x3498db];
