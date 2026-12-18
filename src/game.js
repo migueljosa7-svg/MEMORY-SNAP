@@ -4,8 +4,12 @@
  */
 
 const GAME = {
+  scene: null,
+  camera: null,
+  renderer: null,
+  raycaster: null,
+  pointer: new THREE.Vector2(),
   canvas: document.getElementById('game-canvas'),
-  ctx: null,
   cards: [],
   flipped: [],
   matched: 0,
@@ -22,10 +26,14 @@ const GAME = {
   pos: null,
   off: { x: 0, y: 0 },
   particles: [],
-  exp: {
-    happy: { e: false, s: true },
-    shocked: { e: true, s: false }
-  },
+  particleMeshes: [],
+  handGroup: null,
+  fingerMeshes: [],
+  thumbMesh: null,
+  palmMesh: null,
+  wristMesh: null,
+  shadowPlane: null,
+  clock: new THREE.Clock(),
   colors: [
     { bg: '#ffffff', accent: '#3498db' },
     { bg: '#fef9e7', accent: '#e67e22' },
@@ -35,7 +43,18 @@ const GAME = {
   ]
 };
 
-GAME.ctx = GAME.canvas.getContext('2d');
+GAME.colors = [
+  { bg: 0xffffff, accent: 0x3498db },
+  { bg: 0xfef9e7, accent: 0xe67e22 },
+  { bg: 0xeafaf1, accent: 0x27ae60 },
+  { bg: 0xfdedec, accent: 0xe74c3c },
+  { bg: 0xf4ecf7, accent: 0x8e44ad }
+];
+
+GAME.exp = {
+  happy: { e: false, s: true },
+  shocked: { e: true, s: false }
+};
 GAME.levels = window.LEVELS || [
   { rows: 2, cols: 3, total: 6, pairs: 3, previewMs: 1200, maxHandDamage: 3 },
   { rows: 3, cols: 4, total: 12, pairs: 6, previewMs: 1500, maxHandDamage: 4 },
@@ -43,11 +62,43 @@ GAME.levels = window.LEVELS || [
   { rows: 4, cols: 5, total: 20, pairs: 10, previewMs: 2000, maxHandDamage: 5 }
 ];
 
-function resizeCanvas() {
-  const maxW = Math.min(window.innerWidth - 32, 900);
-  const maxH = Math.min(window.innerHeight - 130, 650);
-  GAME.canvas.width = Math.max(300, maxW);
-  GAME.canvas.height = Math.max(260, maxH);
+function initThree() {
+  const canvas = GAME.canvas;
+  GAME.scene = new THREE.Scene();
+  GAME.scene.background = new THREE.Color(0xf5f0e8);
+  GAME.scene.fog = new THREE.Fog(0xf5f0e8, 2, 15);
+  GAME.camera = new THREE.PerspectiveCamera(45, canvas.clientWidth / canvas.clientHeight, 0.1, 100);
+  GAME.camera.position.set(0, 3, 8);
+  GAME.camera.lookAt(0, 0, 0);
+  GAME.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  GAME.renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+  GAME.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  GAME.renderer.shadowMap.enabled = true;
+  GAME.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  GAME.raycaster = new THREE.Raycaster();
+  GAME.pointer = new THREE.Vector2();
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+  GAME.scene.add(ambientLight);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  dirLight.position.set(5, 10, 5);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  dirLight.shadow.camera.near = 0.5;
+  dirLight.shadow.camera.far = 20;
+  GAME.scene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0x4040ff, 0.3);
+  fillLight.position.set(-5, 5, -5);
+  GAME.scene.add(fillLight);
+  const shadowGeo = new THREE.PlaneGeometry(20, 20);
+  const shadowMat = new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.2, transparent: true });
+  GAME.shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
+  GAME.shadowPlane.rotation.x = -Math.PI / 2;
+  GAME.shadowPlane.position.y = -2.5;
+  GAME.shadowPlane.receiveShadow = true;
+  GAME.scene.add(GAME.shadowPlane);
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+  canvas.addEventListener('webglcontextrestored', () => { initThree(); initGame(); });
 }
 
 function getActiveLevel() {
@@ -55,15 +106,11 @@ function getActiveLevel() {
 }
 
 function getPE(e) {
-  const src = e.touches && e.touches.length > 0
-    ? e.touches[0]
-    : (e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0] : e);
+  const src = e.touches && e.touches.length > 0 ? e.touches[0] : e;
   const rect = GAME.canvas.getBoundingClientRect();
-  const scaleX = GAME.canvas.width / (rect.width || 1);
-  const scaleY = GAME.canvas.height / (rect.height || 1);
   return {
-    x: (src.clientX - rect.left) * scaleX,
-    y: (src.clientY - rect.top) * scaleY
+    x: ((src.clientX - rect.left) / rect.width) * 2 - 1,
+    y: -((src.clientY - rect.top) / rect.height) * 2 + 1
   };
 }
 
@@ -129,24 +176,216 @@ function genCards() {
   }
 }
 
+function createCardMesh(card, index) {
+  const l = getActiveLevel();
+  const size = 1.4;
+  const group = new THREE.Group();
+
+  // Cara frontal (volteada)
+  const faceGeo = new THREE.BoxGeometry(size, size * 1.4, 0.1);
+  const faceMat = new THREE.MeshStandardMaterial({ color: GAME.colors[card.colorIdx].bg, roughness: 0.3, metalness: 0.1 });
+  const faceMesh = new THREE.Mesh(faceGeo, faceMat);
+  faceMesh.castShadow = true;
+  faceMesh.receiveShadow = true;
+  group.add(faceMesh);
+
+  // Cara trasera
+  const backGeo = new THREE.BoxGeometry(size, size * 1.4, 0.1);
+  const backMat = new THREE.MeshStandardMaterial({ color: 0x3498db, roughness: 0.4, metalness: 0.1 });
+  const backMesh = new THREE.Mesh(backGeo, backMat);
+  backMesh.castShadow = true;
+  backMesh.receiveShadow = true;
+  backMesh.rotation.y = Math.PI;
+  group.add(backMesh);
+
+  // Borde brillante
+  const edgeGeo = new THREE.BoxGeometry(size + 0.05, size * 1.4 + 0.05, 0.15);
+  const edgeMat = new THREE.MeshStandardMaterial({ color: GAME.colors[card.colorIdx].accent, emissive: GAME.colors[card.colorIdx].accent, emissiveIntensity: 0.3 });
+  const edgeMesh = new THREE.Mesh(edgeGeo, edgeMat);
+  edgeMesh.position.z = 0.075;
+  group.add(edgeMesh);
+
+  // Símbolo en la cara
+  const symGeo = new THREE.BoxGeometry(size * 0.4, size * 0.4, 0.02);
+  const symMat = new THREE.MeshStandardMaterial({ color: GAME.colors[card.colorIdx].accent });
+  const symMesh = new THREE.Mesh(symGeo, symMat);
+  symMesh.position.z = 0.06;
+  group.add(symMesh);
+
+  group.userData = { card, index, faceUp: false };
+  return group;
+}
+
+function createCardMeshes() {
+  GAME.cardMeshes.forEach(m => GAME.scene.remove(m));
+  GAME.cardMeshes = [];
+  GAME.cards.forEach((card, i) => {
+    const mesh = createCardMesh(card, i);
+    GAME.scene.add(mesh);
+    GAME.cardMeshes.push(mesh);
+  });
+}
+
+function positionCards() {
+  const l = getActiveLevel();
+  const cardSize = 1.5;
+  const gap = 0.2;
+  const totalWidth = cardSize * l.cols + gap * (l.cols - 1);
+  const totalHeight = cardSize * 1.4 * l.rows + gap * (l.rows - 1);
+  const startX = -totalWidth / 2 + cardSize / 2;
+  const startY = totalHeight / 2 - cardSize * 0.7;
+
+  GAME.cardMeshes.forEach((mesh, i) => {
+    const col = i % l.cols;
+    const row = Math.floor(i / l.cols);
+    const x = startX + col * (cardSize + gap);
+    const y = startY - row * (cardSize * 1.4 + gap);
+    mesh.position.set(x, y, 0);
+    mesh.rotation.set(0, 0, 0);
+    mesh.scale.set(1, 1, 1);
+  });
+}
+
 function showPreview() {
   const l = getActiveLevel();
   GAME.levelStarted = false;
-  GAME.cards.forEach(c => {
-    if (!c.matched) c.faceUp = true;
+  GAME.cards.forEach((c, i) => {
+    if (!c.matched) {
+      c.faceUp = true;
+      GAME.cardMeshes[i].rotation.y = Math.PI;
+    }
   });
   setTimeout(() => {
-    GAME.cards.forEach(c => {
-      if (!c.matched) c.faceUp = false;
+    GAME.cards.forEach((c, i) => {
+      if (!c.matched) {
+        c.faceUp = false;
+        GAME.cardMeshes[i].rotation.y = 0;
+      }
     });
     GAME.levelStarted = true;
   }, l.previewMs || 1200);
 }
 
-function flipCard(c) {
-  if (!c || c.matched || c.faceUp || GAME.flipped.length >= 2 || GAME.gamePaused) return;
-  c.faceUp = true;
-  GAME.flipped.push(c);
+function createFinger(parent, name, color, length, offsetX, offsetY, isThumb = false) {
+  const group = new THREE.Group();
+  group.name = name;
+
+  const segCount = isThumb ? 2 : 3;
+  const segLen = length / segCount;
+
+  for (let i = 0; i < segCount; i++) {
+    const segGeo = new THREE.BoxGeometry(0.18, segLen, 0.18);
+    const segMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1 });
+    const seg = new THREE.Mesh(segGeo, segMat);
+    seg.castShadow = true;
+    seg.receiveShadow = true;
+    seg.position.y = -(i + 0.5) * segLen;
+    seg.position.z = 0.05;
+    group.add(seg);
+
+    // Uña en el último segmento
+    if (i === segCount - 1) {
+      const nailGeo = new THREE.BoxGeometry(0.14, 0.06, 0.02);
+      const nailMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.1 });
+      const nail = new THREE.Mesh(nailGeo, nailMat);
+      nail.position.set(0, -segLen * 0.9, 0.11);
+      group.add(nail);
+      group.userData = { ...(group.userData || {}), nail };
+    }
+
+    if (i < segCount - 1) {
+      const jointGeo = new THREE.SphereGeometry(0.1, 8, 8);
+      const jointMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0 });
+      const joint = new THREE.Mesh(jointGeo, jointMat);
+      joint.position.y = -i * segLen;
+      group.add(joint);
+    }
+  }
+
+  group.position.set(offsetX, offsetY, 0);
+  if (isThumb) group.rotation.z = Math.PI / 6;
+  parent.add(group);
+  return group;
+}
+
+function createHand() {
+  GAME.handGroup = new THREE.Group();
+  GAME.handGroup.position.set(0, -1, 0);
+  GAME.scene.add(GAME.handGroup);
+
+  // Muñeca
+  const wristGeo = new THREE.BoxGeometry(0.6, 0.8, 0.4);
+  const wristMat = new THREE.MeshStandardMaterial({ color: 0xe0c0a0, roughness: 0.5 });
+  GAME.wristMesh = new THREE.Mesh(wristGeo, wristMat);
+  GAME.wristMesh.castShadow = true;
+  GAME.wristMesh.receiveShadow = true;
+  GAME.wristMesh.position.y = -0.5;
+  GAME.handGroup.add(GAME.wristMesh);
+
+  // Palma
+  const palmGeo = new THREE.BoxGeometry(0.8, 1, 0.3);
+  const palmMat = new THREE.MeshStandardMaterial({ color: 0xe0c0a0, roughness: 0.5 });
+  GAME.palmMesh = new THREE.Mesh(palmGeo, palmMat);
+  GAME.palmMesh.castShadow = true;
+  GAME.palmMesh.receiveShadow = true;
+  GAME.palmMesh.position.y = 0.3;
+  GAME.handGroup.add(GAME.palmMesh);
+
+  // Pulgar
+  GAME.thumbMesh = createFinger(GAME.handGroup, 'thumb', 0xe0c0a0, 0.7, -0.4, 0.1, true);
+  GAME.fingerMeshes.push(GAME.thumbMesh);
+
+  // Cuatro dedos principales
+  const fingerLength = 0.9;
+  const fingerSpacing = 0.22;
+  const startX = -0.33;
+  for (let i = 0; i < 4; i++) {
+    const finger = createFinger(GAME.handGroup, `finger${i}`, 0xe0c0a0, fingerLength, startX + i * fingerSpacing, 0.4, false);
+    GAME.fingerMeshes.push(finger);
+  }
+}
+
+function updateHandDamage() {
+  const dmg = GAME.handDamage;
+  GAME.fingerMeshes.forEach((finger, i) => {
+    const nail = finger.userData.nail;
+    if (!nail) return;
+
+    if (dmg >= 5) {
+      finger.visible = false;
+    } else if (dmg === i + 1 || dmg === i + 2) {
+      nail.material.color.set(0xff0000);
+      nail.scale.set(0.3, 0.3, 1);
+      nail.position.z = 0.15;
+    } else {
+      nail.material.color.set(0xffffff);
+      nail.scale.set(1, 1, 1);
+      nail.position.z = 0.11;
+    }
+  });
+
+  if (dmg >= 5) {
+    GAME.thumbMesh.visible = false;
+    GAME.wristMesh.material.color.set(0x3a1a1a);
+    GAME.palmMesh.material.color.set(0x3a1a1a);
+    GAME.fingerMeshes.forEach(f => f.material.color.set(0x3a1a1a));
+  } else if (dmg >= 3) {
+    GAME.wristMesh.material.color.set(0x7f0000);
+    GAME.palmMesh.material.color.set(0x7f0000);
+  } else if (dmg >= 1) {
+    GAME.wristMesh.material.color.set(0xf0c0a0);
+    GAME.palmMesh.material.color.set(0xf0c0a0);
+  }
+}
+
+function flipCard(card) {
+  if (!card || card.matched || card.faceUp || GAME.flipped.length >= 2 || GAME.gamePaused) return;
+  card.faceUp = true;
+  GAME.flipped.push(card);
+  const idx = GAME.cards.indexOf(card);
+  if (GAME.cardMeshes[idx]) {
+    GAME.cardMeshes[idx].rotation.y = Math.PI;
+  }
   playSound('fl');
   updateHUD();
 
@@ -163,6 +402,9 @@ function checkMatch() {
   }
 
   GAME.moves++;
+  const idx1 = GAME.cards.indexOf(c1);
+  const idx2 = GAME.cards.indexOf(c2);
+
   if (c1.type === c2.type && c1.colorIdx === c2.colorIdx) {
     c1.matched = true;
     c2.matched = true;
@@ -175,8 +417,14 @@ function checkMatch() {
     updateHUD();
     takeDamage();
     setTimeout(() => {
-      if (!c1.matched) c1.faceUp = false;
-      if (!c2.matched) c2.faceUp = false;
+      if (!c1.matched) {
+        c1.faceUp = false;
+        if (GAME.cardMeshes[idx1]) GAME.cardMeshes[idx1].rotation.y = 0;
+      }
+      if (!c2.matched) {
+        c2.faceUp = false;
+        if (GAME.cardMeshes[idx2]) GAME.cardMeshes[idx2].rotation.y = 0;
+      }
       GAME.flipped = [];
       updateHUD();
     }, 1200);
@@ -207,19 +455,10 @@ function takeDamage() {
   GAME.handDamage++;
   updateHUD();
   GAME.handShaking = true;
-  GAME.off = {
-    x: (Math.random() - 0.5) * 5,
-    y: (Math.random() - 0.5) * 5
-  };
-  setTimeout(() => {
-    GAME.handShaking = false;
-    GAME.off = { x: 0, y: 0 };
-  }, 500);
-
+  setTimeout(() => { GAME.handShaking = false; }, 500);
+  updateHandDamage();
   const maxDmg = getActiveLevel()?.maxHandDamage ?? 5;
-  if (GAME.handDamage >= maxDmg) {
-    gameOver(false);
-  }
+  if (GAME.handDamage >= maxDmg) gameOver(false);
 }
 
 function actHM() {
@@ -228,11 +467,10 @@ function actHM() {
   if (indicator) indicator.textContent = 'Tema: Hardcore';
   playSound('sc');
   shakeS(2.0);
-  spPart(GAME.canvas.width / 2, GAME.canvas.height / 2, 50, 'hc');
-  GAME.cards.forEach(c => {
-    if (!c.matched) c.expr = 'shocked';
-  });
+  spPart3D(GAME.canvas.width / 2, GAME.canvas.height / 2, 50, 'hc');
+  GAME.cards.forEach(c => { if (!c.matched) c.expr = 'shocked'; });
   GAME.handDamage = getActiveLevel()?.maxHandDamage ?? 5;
+  updateHandDamage();
   updateHUD();
 }
 
@@ -250,9 +488,7 @@ function gameOver(won) {
   } else {
     actHM();
     setTimeout(() => {
-      if (confirm('Fase fallida. ¿Reiniciar?')) {
-        restartGame();
-      }
+      if (confirm('Fase fallida. ¿Reiniciar?')) restartGame();
     }, 1800);
   }
 }
@@ -266,11 +502,13 @@ function restartGame() {
   GAME.shaking = false;
   GAME.gamePaused = false;
   GAME.moves = 0;
-  GAME.off = { x: 0, y: 0 };
   GAME.flipped = [];
-  resizeCanvas();
+  GAME.off = { x: 0, y: 0 };
   genCards();
+  createCardMeshes();
+  positionCards();
   showPreview();
+  updateHandDamage();
   updateHUD();
   startA();
 }
@@ -280,7 +518,6 @@ function shakeS(intensity = 1) {
   const duration = 1400;
   const start = performance.now();
   GAME.shaking = true;
-
   const step = () => {
     const elapsed = performance.now() - start;
     const p = Math.min(elapsed / duration, 1);
@@ -288,31 +525,28 @@ function shakeS(intensity = 1) {
     const x = (Math.random() - 0.5) * 20 * intensity * (1 - ease);
     const y = (Math.random() - 0.5) * 20 * intensity * (1 - ease);
     c.style.transform = `translate(${x}px, ${y}px)`;
-
-    if (p < 1) {
-      requestAnimationFrame(step);
-    } else {
-      c.style.transform = '';
-      GAME.shaking = false;
-    }
+    if (p < 1) { requestAnimationFrame(step); }
+    else { c.style.transform = ''; GAME.shaking = false; }
   };
-
   requestAnimationFrame(step);
 }
 
-function spPart(x, y, count, type) {
-  const cols = type === 'hc' ? ['#ff00ff', '#ff69b4'] : ['#f1c40f', '#ffd700'];
+function spPart3D(x, y, count, type) {
+  const cols = type === 'hc' ? [0xff00ff, 0xff69b4] : [0xf1c40f, 0xffd700];
   for (let i = 0; i < count; i++) {
-    GAME.particles.push({
-      x,
-      y,
-      vx: (Math.random() - 0.5) * 8,
-      vy: (Math.random() - 0.5) * 8,
+    const geometry = new THREE.SphereGeometry(0.05, 4, 4);
+    const material = new THREE.MeshBasicMaterial({ color: cols[Math.floor(Math.random() * cols.length)] });
+    const particle = new THREE.Mesh(geometry, material);
+    particle.position.set((Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4);
+    particle.userData = {
+      vx: (Math.random() - 0.5) * 0.1,
+      vy: -0.05,
+      vz: (Math.random() - 0.5) * 0.1,
       life: 1,
-      decay: Math.random() * 0.02 + 0.01,
-      size: Math.random() * 5 + 2,
-      color: cols[Math.floor(Math.random() * cols.length)]
-    });
+      decay: Math.random() * 0.02 + 0.01
+    };
+    GAME.scene.add(particle);
+    GAME.particleMeshes.push(particle);
   }
 }
 
@@ -330,7 +564,6 @@ function updateHUD() {
   const cardsEl = document.getElementById('cards-count');
   const movesEl = document.getElementById('moves');
   const handEl = document.getElementById('hand-phase');
-
   if (lvlEl) lvlEl.textContent = GAME.levelIndex + 1;
   if (cardsEl) cardsEl.textContent = l.total || GAME.cards.length;
   if (movesEl) movesEl.textContent = GAME.moves;

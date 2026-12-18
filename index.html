@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MEMORY SNAP</title>
   <link rel="icon" href="data:,">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
   <style>
     :root {
       --bg: #f5f0e8;
@@ -135,6 +142,7 @@
   <div class="theme-indicator" id="theme-indicator">Tema: Calm</div>
 
   <script type="module">
+    import * as THREE from 'three';
     import { SoundEngine } from './src/audio.js';
     import { LEVELS } from './src/levels.js';
     import { initGame } from './src/game.js';
